@@ -1,0 +1,66 @@
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const morgan = require('morgan');
+const prisma = require('./config/prisma');
+
+const authRoutes = require('./routes/auth.routes');
+const usersRoutes = require('./routes/users.routes');
+const majorsRoutes = require('./routes/majors.routes');
+const applicantsRoutes = require('./routes/applicants.routes');
+const statsRoutes = require('./routes/stats.routes');
+
+const app = express();
+
+app.use(helmet());
+
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin) || origin.endsWith('.vercel.app')) {
+        return cb(null, true);
+      }
+      return cb(new Error(`Origin ${origin} không được phép bởi CORS.`));
+    },
+    credentials: true,
+  })
+);
+
+app.use(express.json({ limit: '2mb' }));
+app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
+
+// Health check cho Render / giám sát triển khai
+app.get('/api/health', async (req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ status: 'ok', database: 'connected', service: 'dnu-crm-backend', timestamp: new Date().toISOString() });
+  } catch (err) {
+    res.status(503).json({ status: 'error', database: 'disconnected', message: err.message });
+  }
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/users', usersRoutes);
+app.use('/api/majors', majorsRoutes);
+app.use('/api/applicants', applicantsRoutes);
+app.use('/api/stats', statsRoutes);
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ message: `Không tìm thấy đường dẫn ${req.method} ${req.originalUrl}` });
+});
+
+// Global error handler
+app.use((err, req, res, next) => {
+  console.error('[API ERROR]', err);
+  res.status(err.status || 500).json({
+    message: err.message || 'Đã xảy ra lỗi hệ thống nội bộ.',
+  });
+});
+
+module.exports = app;

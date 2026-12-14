@@ -1,0 +1,892 @@
+const express = require('express');
+const multer = require('multer');
+const ExcelJS = require('exceljs');
+const prisma = require('../config/prisma');
+const { authenticate, authorize } = require('../middlewares/auth');
+const {
+  normalizePhone,
+  normalizeCccd,
+  normalizeEmail,
+  normalizeName,
+  generateNextApplicantCode,
+} = require('../utils/normalize');
+const {
+  STATUS_LABELS,
+  INTEREST_LABELS,
+  DEFAULT_DOC_CHECKLIST,
+} = require('../utils/constants');
+const {
+  findPotentialDuplicates,
+  findDuplicateClusters,
+  mergeApplicants,
+} = require('../services/duplicate.service');
+
+const router = express.Router();
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 }, // Giới hạn 5MB
+});
+
+router.use(authenticate);
+
+// =========================================================================
+// 1. NHÓM API TRÙNG LẶP (đặt trước /:id để tránh xung đột route)
+// =========================================================================
+
+// GET /api/applicants/duplicates/groups
+router.get('/duplicates/groups', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const clusters = await findDuplicateClusters();
+    res.json({ totalGroups: clusters.length, data: clusters });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/applicants/duplicates/merge
+router.post('/duplicates/merge', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const { primaryId, duplicateIds, reason } = req.body || {};
+    if (!primaryId || !Array.isArray(duplicateIds) || duplicateIds.length === 0) {
+      return res.status(400).json({ message: 'Vui lòng chọn hồ sơ chính và ít nhất 01 hồ sơ cần gộp.' });
+    }
+    const result = await mergeApplicants({
+      primaryId,
+      duplicateIds,
+      actorId: req.user.id,
+      reason,
+    });
+    res.json({ message: 'Gộp hồ sơ trùng lặp thành công.', data: result });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ message: err.message });
+    next(err);
+  }
+});
+
+// =========================================================================
+// 2. PHÂN CÔNG CÁN BỘ TƯ VẤN (THỦ CÔNG & TỰ ĐỘNG ROUND-ROBIN)
+// =========================================================================
+
+// POST /api/applicants/assign
+router.post('/assign', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    const { mode = 'manual', applicantIds = [], consultantId } = req.body || {};
+
+    if (mode === 'manual') {
+      if (!consultantId || !Array.isArray(applicantIds) || applicantIds.length === 0) {
+        return res.status(400).json({ message: 'Vui lòng chọn danh sách hồ sơ và cán bộ tư vấn phụ trách.' });
+      }
+      const consultant = await prisma.user.findFirst({
+        where: { id: consultantId, isActive: true, role: { in: ['CONSULTANT', 'MANAGER'] } },
+      });
+      if (!consultant) {
+        return res.status(404).json({ message: 'Không tìm thấy cán bộ tư vấn đang hoạt động.' });
+      }
+
+      const now = new Date();
+      await prisma.$transaction(async (tx) => {
+        await tx.applicant.updateMany({
+          where: { id: { in: applicantIds }, isMerged: false },
+          data: { assignedToId: consultant.id, assignedAt: now },
+        });
+        await tx.user.update({
+          where: { id: consultant.id },
+          data: { lastAssignedAt: now },
+        });
+        await tx.statusHistory.createMany({
+          data: applicantIds.map((aid) => ({
+            applicantId: aid,
+            changedById: req.user.id,
+            action: 'ASSIGN',
+            reason: `Phân công thủ công cho cán bộ: ${consultant.fullName}`,
+            metadata: { consultantId: consultant.id, mode: 'manual' },
+          })),
+        });
+      });
+
+      return res.json({
+        message: `Đã phân công ${applicantIds.length} hồ sơ cho ${consultant.fullName}.`,
+        assignedCount: applicantIds.length,
+      });
+    }
+
+    // Chế độ tự động Round-Robin cân bằng tải
+    if (mode === 'auto') {
+      const consultants = await prisma.user.findMany({
+        where: { role: 'CONSULTANT', isActive: true },
+        include: {
+          _count: { select: { assignedApplicants: { where: { isMerged: false } } } },
+        },
+      });
+      if (consultants.length === 0) {
+        return res.status(400).json({ message: 'Chưa có cán bộ tư vấn nào đang hoạt động để phân bổ.' });
+      }
+
+      const targetApplicants = await prisma.applicant.findMany({
+        where: {
+          isMerged: false,
+          ...(applicantIds.length > 0 ? { id: { in: applicantIds } } : { assignedToId: null }),
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, code: true },
+      });
+
+      if (targetApplicants.length === 0) {
+        return res.json({ message: 'Không có hồ sơ nào cần phân công tự động.', assignedCount: 0 });
+      }
+
+      // Sắp xếp cán bộ theo số hồ sơ hiện tại ít nhất → lastAssignedAt cũ nhất
+      const pool = consultants.map((c) => ({
+        id: c.id,
+        fullName: c.fullName,
+        count: c._count.assignedApplicants,
+        lastTime: c.lastAssignedAt ? c.lastAssignedAt.getTime() : 0,
+      }));
+
+      const assignments = [];
+      for (const app of targetApplicants) {
+        pool.sort((a, b) => (a.count - b.count) || (a.lastTime - b.lastTime));
+        const chosen = pool[0];
+        chosen.count += 1;
+        chosen.lastTime = Date.now() + assignments.length;
+        assignments.push({ applicantId: app.id, consultantId: chosen.id, consultantName: chosen.fullName });
+      }
+
+      const now = new Date();
+      await prisma.$transaction(async (tx) => {
+        for (const item of assignments) {
+          await tx.applicant.update({
+            where: { id: item.applicantId },
+            data: { assignedToId: item.consultantId, assignedAt: now },
+          });
+          await tx.statusHistory.create({
+            data: {
+              applicantId: item.applicantId,
+              changedById: req.user.id,
+              action: 'ASSIGN',
+              reason: `Phân công tự động (Round-Robin) cho: ${item.consultantName}`,
+              metadata: { consultantId: item.consultantId, mode: 'auto' },
+            },
+          });
+        }
+        const usedIds = [...new Set(assignments.map((a) => a.consultantId))];
+        await tx.user.updateMany({
+          where: { id: { in: usedIds } },
+          data: { lastAssignedAt: now },
+        });
+      });
+
+      const summary = {};
+      assignments.forEach((a) => { summary[a.consultantName] = (summary[a.consultantName] || 0) + 1; });
+
+      return res.json({
+        message: `Đã phân bổ tự động ${assignments.length} hồ sơ đều cho ${Object.keys(summary).length} cán bộ tư vấn.`,
+        assignedCount: assignments.length,
+        distribution: summary,
+      });
+    }
+
+    res.status(400).json({ message: 'Chế độ phân công không hợp lệ (chỉ hỗ trợ manual hoặc auto).' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =========================================================================
+// 3. IMPORT / EXPORT EXCEL & TẢI FILE MẪU
+// =========================================================================
+
+// GET /api/applicants/excel/template - Tải file Excel mẫu nhập hồ sơ
+router.get('/excel/template', async (req, res, next) => {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Mau_Ho_So_Thi_Sinh');
+    ws.columns = [
+      { header: 'Ho_Ten', key: 'fullName', width: 26 },
+      { header: 'So_Dien_Thoai', key: 'phone', width: 18 },
+      { header: 'CCCD', key: 'cccd', width: 18 },
+      { header: 'Email', key: 'email', width: 26 },
+      { header: 'Tinh_Thanh', key: 'province', width: 18 },
+      { header: 'Truong_THPT', key: 'highSchool', width: 26 },
+      { header: 'Ma_Nganh', key: 'majorCode', width: 14 },
+      { header: 'Nguon', key: 'source', width: 18 },
+      { header: 'Ghi_Chu', key: 'interestedNote', width: 28 },
+    ];
+    ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3A70' } };
+
+    ws.addRow({
+      fullName: 'Nguyễn Văn Mẫu',
+      phone: '0987654321',
+      cccd: '001208099999',
+      email: 'mau.nguyen@gmail.com',
+      province: 'Hà Nội',
+      highSchool: 'THPT Quang Trung - Hà Đông',
+      majorCode: '7480201',
+      source: 'Import Excel',
+      interestedNote: 'Quan tâm ngành CNTT',
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Mau_Import_Ho_So_Thi_Sinh_DNU.xlsx"');
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/applicants/excel/import
+router.post('/excel/import', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'Vui lòng chọn tệp Excel (.xlsx) để tải lên.' });
+    }
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(req.file.buffer);
+    const ws = wb.worksheets[0];
+    if (!ws) {
+      return res.status(400).json({ message: 'Tệp Excel không có dữ liệu hợp lệ.' });
+    }
+
+    const majors = await prisma.major.findMany();
+    const majorByCode = new Map(majors.map((m) => [m.code.toLowerCase(), m.id]));
+    const majorByName = new Map(majors.map((m) => [m.name.toLowerCase(), m.id]));
+
+    const skipDuplicates = req.body.skipDuplicates !== 'false';
+    let createdCount = 0;
+    let duplicateCount = 0;
+    const errors = [];
+    const duplicates = [];
+
+    const rows = [];
+    ws.eachRow((row, rowNumber) => {
+      if (rowNumber === 1) return; // bỏ dòng tiêu đề
+      const val = (idx) => {
+        const cell = row.getCell(idx).value;
+        if (cell === null || cell === undefined) return '';
+        if (typeof cell === 'object' && cell.text) return String(cell.text).trim();
+        return String(cell).trim();
+      };
+      rows.push({
+        rowNumber,
+        fullName: normalizeName(val(1)),
+        phone: val(2),
+        cccd: val(3),
+        email: val(4),
+        province: val(5),
+        highSchool: val(6),
+        majorRef: val(7),
+        source: val(8) || 'Import Excel',
+        interestedNote: val(9),
+      });
+    });
+
+    for (const r of rows) {
+      if (!r.fullName && !r.phone) continue;
+      if (!r.fullName || !r.phone) {
+        errors.push(`Dòng ${r.rowNumber}: Thiếu họ tên hoặc số điện thoại.`);
+        continue;
+      }
+
+      const normalizedPhone = normalizePhone(r.phone);
+      const normalizedCccd = normalizeCccd(r.cccd);
+      const normalizedEmail = normalizeEmail(r.email);
+
+      if (normalizedPhone.length < 9) {
+        errors.push(`Dòng ${r.rowNumber} (${r.fullName}): Số điện thoại không hợp lệ (${r.phone}).`);
+        continue;
+      }
+
+      const existing = await findPotentialDuplicates({ normalizedPhone, normalizedCccd, normalizedEmail });
+      if (existing.length > 0) {
+        duplicateCount += 1;
+        duplicates.push({
+          rowNumber: r.rowNumber,
+          fullName: r.fullName,
+          phone: normalizedPhone,
+          matchedWith: existing.map((e) => e.code),
+        });
+        if (skipDuplicates) continue;
+      }
+
+      const majorId =
+        majorByCode.get(r.majorRef.toLowerCase()) ||
+        majorByName.get(r.majorRef.toLowerCase()) ||
+        null;
+
+      const code = await generateNextApplicantCode(prisma);
+      const created = await prisma.applicant.create({
+        data: {
+          code,
+          fullName: r.fullName,
+          phone: normalizedPhone,
+          normalizedPhone,
+          cccd: normalizedCccd,
+          normalizedCccd,
+          email: normalizedEmail,
+          normalizedEmail,
+          province: r.province || null,
+          highSchool: r.highSchool || null,
+          majorId,
+          source: r.source,
+          interestedNote: r.interestedNote || null,
+          assignedToId: req.user.role === 'CONSULTANT' ? req.user.id : null,
+          assignedAt: req.user.role === 'CONSULTANT' ? new Date() : null,
+          docChecklist: DEFAULT_DOC_CHECKLIST,
+        },
+      });
+
+      await prisma.statusHistory.create({
+        data: {
+          applicantId: created.id,
+          changedById: req.user.id,
+          action: 'CREATE',
+          toStatus: 'NEW',
+          reason: 'Tạo hồ sơ qua Import Excel',
+        },
+      });
+      createdCount += 1;
+    }
+
+    res.json({
+      message: `Import hoàn tất: tạo mới ${createdCount} hồ sơ, phát hiện ${duplicateCount} dòng trùng lặp, ${errors.length} dòng lỗi.`,
+      createdCount,
+      duplicateCount,
+      errorCount: errors.length,
+      duplicates,
+      errors,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/applicants/excel/export
+router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const { status, majorId, assignedToId, source, q } = req.query;
+    const where = { isMerged: false };
+    if (status) where.status = status;
+    if (majorId) where.majorId = majorId;
+    if (assignedToId) where.assignedToId = assignedToId;
+    if (source) where.source = source;
+    if (q) {
+      const term = String(q).trim();
+      where.OR = [
+        { fullName: { contains: term, mode: 'insensitive' } },
+        { code: { contains: term, mode: 'insensitive' } },
+        { normalizedPhone: { contains: normalizePhone(term) || term } },
+      ];
+    }
+
+    const list = await prisma.applicant.findMany({
+      where,
+      include: {
+        major: true,
+        assignedTo: { select: { fullName: true } },
+        _count: { select: { careLogs: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Danh_Sach_Ho_So');
+    ws.columns = [
+      { header: 'STT', key: 'stt', width: 7 },
+      { header: 'Mã hồ sơ', key: 'code', width: 15 },
+      { header: 'Họ và tên', key: 'fullName', width: 25 },
+      { header: 'Số điện thoại', key: 'phone', width: 15 },
+      { header: 'Số CCCD', key: 'cccd', width: 16 },
+      { header: 'Email', key: 'email', width: 24 },
+      { header: 'Tỉnh / Thành', key: 'province', width: 16 },
+      { header: 'Trường THPT', key: 'highSchool', width: 24 },
+      { header: 'Ngành quan tâm', key: 'major', width: 24 },
+      { header: 'Nguồn', key: 'source', width: 16 },
+      { header: 'Mức độ', key: 'interest', width: 14 },
+      { header: 'Trạng thái hồ sơ', key: 'status', width: 22 },
+      { header: 'Cán bộ phụ trách', key: 'consultant', width: 22 },
+      { header: 'Lượt chăm sóc', key: 'careCount', width: 14 },
+      { header: 'Ngày tiếp nhận', key: 'createdAt', width: 16 },
+    ];
+
+    ws.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3A70' } };
+
+    list.forEach((a, idx) => {
+      ws.addRow({
+        stt: idx + 1,
+        code: a.code,
+        fullName: a.fullName,
+        phone: a.phone,
+        cccd: a.cccd || '',
+        email: a.email || '',
+        province: a.province || '',
+        highSchool: a.highSchool || '',
+        major: a.major ? `${a.major.code} - ${a.major.name}` : '',
+        source: a.source,
+        interest: INTEREST_LABELS[a.interestLevel] || a.interestLevel,
+        status: STATUS_LABELS[a.status] || a.status,
+        consultant: a.assignedTo ? a.assignedTo.fullName : 'Chưa phân công',
+        careCount: a._count.careLogs,
+        createdAt: a.createdAt.toISOString().slice(0, 10),
+      });
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Bao_Cao_Ho_So_Thi_Sinh_DNU.xlsx"');
+    await wb.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =========================================================================
+// 4. DANH SÁCH, TẠO MỚI, CHI TIẾT, CHĂM SÓC & KIỂM DUYỆT HỒ SƠ
+// =========================================================================
+
+// GET /api/applicants
+router.get('/', async (req, res, next) => {
+  try {
+    const {
+      q,
+      status,
+      majorId,
+      assignedToId,
+      source,
+      interestLevel,
+      unassigned,
+      overdueFollowUp,
+      page = 1,
+      limit = 20,
+    } = req.query;
+
+    const where = { isMerged: false };
+
+    // Phân quyền dữ liệu nghiêm ngặt: Cán bộ tư vấn chỉ xem hồ sơ được phân công cho mình
+    if (req.user.role === 'CONSULTANT') {
+      where.assignedToId = req.user.id;
+    } else if (unassigned === 'true') {
+      where.assignedToId = null;
+    } else if (assignedToId) {
+      where.assignedToId = assignedToId;
+    }
+
+    if (status) where.status = status;
+    if (majorId) where.majorId = majorId;
+    if (source) where.source = source;
+    if (interestLevel) where.interestLevel = interestLevel;
+    if (overdueFollowUp === 'true') {
+      where.nextFollowUpAt = { lte: new Date() };
+      where.status = { notIn: ['ENROLLED', 'CLOSED'] };
+    }
+
+    if (q && String(q).trim()) {
+      const term = String(q).trim();
+      const normPhone = normalizePhone(term);
+      where.OR = [
+        { fullName: { contains: term, mode: 'insensitive' } },
+        { code: { contains: term, mode: 'insensitive' } },
+        { phone: { contains: term } },
+        ...(normPhone.length >= 4 ? [{ normalizedPhone: { contains: normPhone } }] : []),
+        { cccd: { contains: term, mode: 'insensitive' } },
+        { email: { contains: term, mode: 'insensitive' } },
+        { highSchool: { contains: term, mode: 'insensitive' } },
+      ];
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [total, items] = await Promise.all([
+      prisma.applicant.count({ where }),
+      prisma.applicant.findMany({
+        where,
+        include: {
+          major: { select: { id: true, code: true, name: true } },
+          assignedTo: { select: { id: true, fullName: true, email: true } },
+          _count: { select: { careLogs: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }],
+        skip,
+        take: limitNum,
+      }),
+    ]);
+
+    res.json({
+      data: items.map((a) => ({
+        ...a,
+        careLogCount: a._count.careLogs,
+        _count: undefined,
+      })),
+      pagination: {
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.ceil(total / limitNum),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/applicants
+router.post('/', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), async (req, res, next) => {
+  try {
+    const {
+      fullName,
+      dob,
+      gender,
+      phone,
+      cccd,
+      email,
+      province,
+      highSchool,
+      source = 'Nhập trực tiếp',
+      majorId,
+      interestedNote,
+      interestLevel = 'WARM',
+      assignedToId,
+      allowDuplicate = false,
+    } = req.body || {};
+
+    if (!fullName || !phone) {
+      return res.status(400).json({ message: 'Vui lòng nhập đầy đủ Họ và tên và Số điện thoại.' });
+    }
+
+    const normalizedPhone = normalizePhone(phone);
+    if (normalizedPhone.length < 9) {
+      return res.status(400).json({ message: 'Số điện thoại không hợp lệ (cần ít nhất 9-10 chữ số).' });
+    }
+    const normalizedCccd = normalizeCccd(cccd);
+    const normalizedEmail = normalizeEmail(email);
+
+    // Kiểm tra trùng lặp tự động trước khi tạo
+    const duplicates = await findPotentialDuplicates({ normalizedPhone, normalizedCccd, normalizedEmail });
+    if (duplicates.length > 0 && !allowDuplicate) {
+      return res.status(409).json({
+        message: 'Phát hiện hồ sơ thí sinh có thông tin định danh trùng lặp trong hệ thống!',
+        duplicates,
+      });
+    }
+
+    const code = await generateNextApplicantCode(prisma);
+    const finalAssignedToId =
+      req.user.role === 'CONSULTANT' ? req.user.id : assignedToId || null;
+
+    const created = await prisma.applicant.create({
+      data: {
+        code,
+        fullName: normalizeName(fullName),
+        dob: dob ? new Date(dob) : null,
+        gender: gender || null,
+        phone: normalizedPhone,
+        normalizedPhone,
+        cccd: normalizedCccd,
+        normalizedCccd,
+        email: normalizedEmail,
+        normalizedEmail,
+        province: province ? String(province).trim() : null,
+        highSchool: highSchool ? String(highSchool).trim() : null,
+        source,
+        majorId: majorId || null,
+        interestedNote: interestedNote ? String(interestedNote).trim() : null,
+        interestLevel,
+        assignedToId: finalAssignedToId,
+        assignedAt: finalAssignedToId ? new Date() : null,
+        docChecklist: DEFAULT_DOC_CHECKLIST,
+      },
+      include: {
+        major: true,
+        assignedTo: { select: { id: true, fullName: true } },
+      },
+    });
+
+    await prisma.statusHistory.create({
+      data: {
+        applicantId: created.id,
+        changedById: req.user.id,
+        action: 'CREATE',
+        toStatus: 'NEW',
+        reason: duplicates.length > 0
+          ? 'Tạo hồ sơ mới (được xác nhận bỏ qua cảnh báo trùng lặp để xử lý gộp sau)'
+          : 'Tiếp nhận hồ sơ thí sinh mới',
+      },
+    });
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/applicants/:id
+router.get('/:id', async (req, res, next) => {
+  try {
+    const applicant = await prisma.applicant.findUnique({
+      where: { id: req.params.id },
+      include: {
+        major: true,
+        assignedTo: { select: { id: true, fullName: true, email: true, phone: true } },
+        reviewedBy: { select: { id: true, fullName: true } },
+        careLogs: {
+          include: { consultant: { select: { id: true, fullName: true, role: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        statusHistories: {
+          include: { changedBy: { select: { id: true, fullName: true, role: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+
+    if (!applicant) {
+      return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
+    }
+
+    // Kiểm tra quyền truy cập dữ liệu cho CONSULTANT
+    if (req.user.role === 'CONSULTANT' && applicant.assignedToId !== req.user.id) {
+      return res.status(403).json({
+        message: 'Bạn chỉ được phép xem hồ sơ thí sinh được phân công cho mình.',
+      });
+    }
+
+    const potentialDuplicates = applicant.isMerged
+      ? []
+      : await findPotentialDuplicates({
+          normalizedPhone: applicant.normalizedPhone,
+          normalizedCccd: applicant.normalizedCccd,
+          normalizedEmail: applicant.normalizedEmail,
+          excludeId: applicant.id,
+        });
+
+    res.json({ data: applicant, potentialDuplicates });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PUT /api/applicants/:id
+router.put('/:id', authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const existing = await prisma.applicant.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ message: 'Không tìm thấy hồ sơ.' });
+
+    if (req.user.role === 'CONSULTANT' && existing.assignedToId !== req.user.id) {
+      return res.status(403).json({ message: 'Bạn không có quyền chỉnh sửa hồ sơ của cán bộ khác.' });
+    }
+
+    const {
+      fullName,
+      dob,
+      gender,
+      phone,
+      cccd,
+      email,
+      province,
+      highSchool,
+      source,
+      majorId,
+      interestedNote,
+      interestLevel,
+      nextFollowUpAt,
+      docChecklist,
+      status,
+    } = req.body || {};
+
+    const updateData = {};
+    if (fullName !== undefined) updateData.fullName = normalizeName(fullName);
+    if (dob !== undefined) updateData.dob = dob ? new Date(dob) : null;
+    if (gender !== undefined) updateData.gender = gender || null;
+    if (phone !== undefined) {
+      const np = normalizePhone(phone);
+      updateData.phone = np;
+      updateData.normalizedPhone = np;
+    }
+    if (cccd !== undefined) {
+      const nc = normalizeCccd(cccd);
+      updateData.cccd = nc;
+      updateData.normalizedCccd = nc;
+    }
+    if (email !== undefined) {
+      const ne = normalizeEmail(email);
+      updateData.email = ne;
+      updateData.normalizedEmail = ne;
+    }
+    if (province !== undefined) updateData.province = province || null;
+    if (highSchool !== undefined) updateData.highSchool = highSchool || null;
+    if (source !== undefined) updateData.source = source;
+    if (majorId !== undefined) updateData.majorId = majorId || null;
+    if (interestedNote !== undefined) updateData.interestedNote = interestedNote || null;
+    if (interestLevel !== undefined) updateData.interestLevel = interestLevel;
+    if (nextFollowUpAt !== undefined) updateData.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+    if (docChecklist !== undefined) updateData.docChecklist = docChecklist;
+
+    // Tư vấn viên chỉ được chuyển các trạng thái tư vấn/nộp hồ sơ, không tự duyệt APPROVED/ENROLLED
+    if (status !== undefined && status !== existing.status) {
+      if (req.user.role === 'CONSULTANT' && ['APPROVED', 'ENROLLED'].includes(status)) {
+        return res.status(403).json({ message: 'Cán bộ tư vấn không có quyền duyệt hợp lệ hoặc xác nhận nhập học.' });
+      }
+      updateData.status = status;
+    }
+
+    const updated = await prisma.applicant.update({
+      where: { id: existing.id },
+      data: updateData,
+      include: { major: true, assignedTo: { select: { id: true, fullName: true } } },
+    });
+
+    if (updateData.status && updateData.status !== existing.status) {
+      await prisma.statusHistory.create({
+        data: {
+          applicantId: existing.id,
+          changedById: req.user.id,
+          action: 'STATUS_CHANGE',
+          fromStatus: existing.status,
+          toStatus: updateData.status,
+          reason: 'Cập nhật trạng thái hồ sơ',
+        },
+      });
+    }
+
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/applicants/:id/care-logs - Lưu lịch sử chăm sóc thí sinh
+router.post('/:id/care-logs', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), async (req, res, next) => {
+  try {
+    const applicant = await prisma.applicant.findUnique({ where: { id: req.params.id } });
+    if (!applicant || applicant.isMerged) {
+      return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
+    }
+    if (req.user.role === 'CONSULTANT' && applicant.assignedToId !== req.user.id) {
+      return res.status(403).json({ message: 'Bạn không có quyền ghi nhật ký chăm sóc hồ sơ của cán bộ khác.' });
+    }
+
+    const { channel = 'CALL', outcome, note, nextFollowUpAt, interestLevel, newStatus } = req.body || {};
+    if (!outcome || !note) {
+      return res.status(400).json({ message: 'Vui lòng nhập kết quả liên hệ và nội dung ghi chú chăm sóc.' });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const log = await tx.careLog.create({
+        data: {
+          applicantId: applicant.id,
+          consultantId: req.user.id,
+          channel,
+          outcome: String(outcome).trim(),
+          note: String(note).trim(),
+          nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null,
+        },
+        include: { consultant: { select: { id: true, fullName: true, role: true } } },
+      });
+
+      const appUpdate = {};
+      if (nextFollowUpAt !== undefined) appUpdate.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
+      if (interestLevel) appUpdate.interestLevel = interestLevel;
+
+      // Tự động chuyển NEW -> CONTACTING khi có lượt chăm sóc đầu tiên
+      const computedStatus =
+        newStatus && !['APPROVED', 'ENROLLED'].includes(newStatus)
+          ? newStatus
+          : applicant.status === 'NEW'
+          ? 'CONTACTING'
+          : null;
+
+      if (computedStatus && computedStatus !== applicant.status) {
+        appUpdate.status = computedStatus;
+        await tx.statusHistory.create({
+          data: {
+            applicantId: applicant.id,
+            changedById: req.user.id,
+            action: 'STATUS_CHANGE',
+            fromStatus: applicant.status,
+            toStatus: computedStatus,
+            reason: `Cập nhật sau chăm sóc (${outcome})`,
+          },
+        });
+      }
+
+      if (Object.keys(appUpdate).length > 0) {
+        await tx.applicant.update({ where: { id: applicant.id }, data: appUpdate });
+      }
+      return log;
+    });
+
+    res.status(201).json({ data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// PATCH /api/applicants/:id/review - Kiểm duyệt hồ sơ & cập nhật trạng thái
+router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const applicant = await prisma.applicant.findUnique({ where: { id: req.params.id } });
+    if (!applicant || applicant.isMerged) {
+      return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
+    }
+
+    const { status, docChecklist, reviewNote } = req.body || {};
+    if (!status) {
+      return res.status(400).json({ message: 'Vui lòng chọn trạng thái kiểm duyệt.' });
+    }
+    if (['NEEDS_SUPPLEMENT', 'CLOSED'].includes(status) && (!reviewNote || !String(reviewNote).trim())) {
+      return res.status(400).json({ message: 'Vui lòng nhập lý do cụ thể khi yêu cầu bổ sung giấy tờ hoặc đóng hồ sơ.' });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const app = await tx.applicant.update({
+        where: { id: applicant.id },
+        data: {
+          status,
+          ...(docChecklist !== undefined ? { docChecklist } : {}),
+          reviewNote: reviewNote ? String(reviewNote).trim() : null,
+          reviewedById: req.user.id,
+          reviewedAt: new Date(),
+        },
+        include: {
+          major: true,
+          assignedTo: { select: { id: true, fullName: true } },
+          reviewedBy: { select: { id: true, fullName: true } },
+        },
+      });
+
+      await tx.statusHistory.create({
+        data: {
+          applicantId: applicant.id,
+          changedById: req.user.id,
+          action: 'REVIEW',
+          fromStatus: applicant.status,
+          toStatus: status,
+          reason: reviewNote ? String(reviewNote).trim() : `Kiểm duyệt chuyển trạng thái sang ${STATUS_LABELS[status] || status}`,
+          metadata: { docChecklist },
+        },
+      });
+
+      return app;
+    });
+
+    res.json({ message: 'Cập nhật kiểm duyệt hồ sơ thành công.', data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/applicants/:id - Chỉ ADMIN & MANAGER
+router.delete('/:id', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+  try {
+    await prisma.applicant.delete({ where: { id: req.params.id } });
+    res.json({ message: 'Đã xóa hồ sơ thí sinh.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

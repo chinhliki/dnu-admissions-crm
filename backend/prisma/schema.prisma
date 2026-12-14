@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CONSULTANT
+  REVIEWER
+}
+
+enum ApplicantStatus {
+  NEW
+  CONTACTING
+  INTERESTED
+  DOCS_SUBMITTED
+  NEEDS_SUPPLEMENT
+  APPROVED
+  ENROLLED
+  CLOSED
+}
+
+enum InterestLevel {
+  HOT
+  WARM
+  COLD
+}
+
+enum CareChannel {
+  CALL
+  ZALO
+  SMS
+  EMAIL
+  DIRECT
+  OTHER
+}
+
+model User {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  passwordHash   String
+  fullName       String
+  phone          String?
+  role           Role      @default(CONSULTANT)
+  isActive       Boolean   @default(true)
+  lastAssignedAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  assignedApplicants Applicant[]     @relation("AssignedConsultant")
+  reviewedApplicants Applicant[]     @relation("ApplicantReviewer")
+  careLogs           CareLog[]
+  statusHistories    StatusHistory[]
+
+  @@index([role, isActive])
+}
+
+model Major {
+  id         String      @id @default(uuid())
+  code       String      @unique
+  name       String
+  faculty    String
+  quota      Int         @default(0)
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  applicants Applicant[]
+}
+
+model Applicant {
+  id              String          @id @default(uuid())
+  code            String          @unique
+  fullName        String
+  dob             DateTime?
+  gender          String?
+  phone           String
+  normalizedPhone String
+  cccd            String?
+  normalizedCccd  String?
+  email           String?
+  normalizedEmail String?
+  province        String?
+  highSchool      String?
+  source          String          @default("Nhập trực tiếp")
+  majorId         String?
+  major           Major?          @relation(fields: [majorId], references: [id], onDelete: SetNull)
+  interestedNote  String?
+
+  status         ApplicantStatus @default(NEW)
+  interestLevel  InterestLevel   @default(WARM)
+  assignedToId   String?
+  assignedTo     User?           @relation("AssignedConsultant", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedAt     DateTime?
+  nextFollowUpAt DateTime?
+
+  docChecklist Json?
+  reviewNote   String?
+  reviewedById String?
+  reviewedBy   User?     @relation("ApplicantReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt   DateTime?
+
+  isMerged     Boolean @default(false)
+  mergedIntoId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  careLogs        CareLog[]
+  statusHistories StatusHistory[]
+
+  @@index([normalizedPhone])
+  @@index([normalizedCccd])
+  @@index([normalizedEmail])
+  @@index([status, isMerged])
+  @@index([assignedToId, isMerged])
+  @@index([majorId, isMerged])
+  @@index([isMerged, createdAt])
+}
+
+model CareLog {
+  id             String      @id @default(uuid())
+  applicantId    String
+  applicant      Applicant   @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  consultantId   String
+  consultant     User        @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  channel        CareChannel @default(CALL)
+  outcome        String
+  note           String
+  nextFollowUpAt DateTime?
+  createdAt      DateTime    @default(now())
+
+  @@index([applicantId, createdAt])
+  @@index([consultantId, createdAt])
+}
+
+model StatusHistory {
+  id          String    @id @default(uuid())
+  applicantId String
+  applicant   Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  changedById String
+  changedBy   User      @relation(fields: [changedById], references: [id], onDelete: Restrict)
+  action      String
+  fromStatus  String?
+  toStatus    String?
+  reason      String?
+  metadata    Json?
+  createdAt   DateTime  @default(now())
+
+  @@index([applicantId, createdAt])
+}
