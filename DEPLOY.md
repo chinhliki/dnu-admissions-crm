@@ -58,4 +58,7 @@ Hệ thống đã được cấu hình sẵn `render.yaml` và `frontend/vercel.
    - `VITE_API_URL` = `https://<ten-service-cua-ban>.onrender.com/api` *(nhớ có `/api` ở cuối, không có dấu `/` thừa)*
 4. Bấm **Deploy**. Sau ~1 phút bạn sẽ có link chính thức `https://<ten-du-an>.vercel.app` hoạt động đầy đủ HTTPS để gửi **TS. Lê Trung Hiếu** và trình diễn bảo vệ!
 
-> **Lưu ý khi demo trên gói Render Free:** Nếu hơn 15 phút không có truy cập, Render Free sẽ tạm ngủ và cần khoảng 20–30 giây ở lần mở đầu tiên để khởi động lại. Trước khi demo cho Thầy hoặc Hội đồng, bạn chỉ cần mở trước link `/api/health` 1 lần để đánh thức máy chủ.
+> **Lưu ý khi sử dụng gói Free lâu dài (0 VNĐ, không cần thẻ tín dụng):**
+> - **Vercel (Frontend):** Hoạt động 24/7, tự động có HTTPS.
+> - **Render (Backend Free):** Nếu hơn **15 phút** không có truy cập, máy chủ sẽ tạm ngủ và cần khoảng **20–30 giây** ở lần mở đầu tiên để khởi động lại. Trước khi demo cho Thầy hoặc Hội đồng, hãy mở trước link `/api/health` 1 lần để đánh thức máy chủ.
+> - **Supabase (PostgreSQL Free – 500 MB):** Nếu **7 ngày liên tục** không có bất kỳ truy cập nào, dự án sẽ tự tạm dừng (Pause) — chỉ cần đăng nhập Supabase bấm **Restore** là bật lại ngay không mất dữ liệu.

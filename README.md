@@ -46,4 +46,8 @@ npm run dev
 Frontend chạy tại: `http://localhost:5173`.
 
 ## 5. Triển khai trực tuyến (Deploy miễn phí)
-Xem hướng dẫn từng bước chi tiết tại tệp [DEPLOY.md](./DEPLOY.md) (Supabase PostgreSQL + Render Backend + Vercel Frontend).
+Xem hướng dẫn từng bước chi tiết (thao tác khoảng 10 phút) tại tệp [DEPLOY.md](./DEPLOY.md) trên bộ 03 nền tảng gói **Free lâu dài (0 VNĐ, không cần thẻ tín dụng)**:
+
+- **Vercel (Frontend):** Miễn phí cho dự án cá nhân, hoạt động 24/7, tự động cấp chứng chỉ HTTPS.
+- **Render (Backend Free):** Miễn phí lâu dài; lưu ý máy chủ sẽ tạm ngủ nếu **15 phút không có truy cập** và cần khoảng **20–30 giây** ở lần mở lại đầu tiên để khởi động. Trước khi demo cho giảng viên hoặc Hội đồng, nên mở trước link `/api/health` khoảng 1 phút.
+- **Supabase (PostgreSQL Free):** Miễn phí dung lượng **500 MB**; lưu ý nếu **7 ngày liên tục không có truy cập**, dự án sẽ tự tạm dừng (Pause) — chỉ cần đăng nhập trang quản trị Supabase bấm **Restore** để bật lại mà không mất dữ liệu.
