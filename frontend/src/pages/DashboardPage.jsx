@@ -11,20 +11,14 @@ import {
   Legend,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import {
-  Users,
-  UserPlus,
-  CopyCheck,
-  CheckCircle2,
-  Clock,
-  Download,
-  RefreshCw,
-} from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { STATUS_META } from '../utils/labels';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
+
+const SOURCE_PALETTE = ['#123a6d', '#3b74b8', '#ef6c1e', '#0d9488', '#64748b', '#94a3b8', '#cbd5e1'];
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -64,208 +58,315 @@ export default function DashboardPage() {
   };
 
   if (loading || !stats) {
-    return <div className="p-8 text-center text-slate-500">Đang tải dữ liệu thống kê...</div>;
+    return (
+      <div className="panel p-12 text-center text-sm text-slate-400">
+        Đang tải dữ liệu thống kê...
+      </div>
+    );
   }
 
   const { kpi, byStatus, byMajor, bySource, consultantPerformance } = stats;
+  const totalSource = bySource.reduce((sum, s) => sum + s.count, 0) || 1;
+  const canExport = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
+
+  const statusBarColors = byStatus.map((s) => {
+    if (s.status === 'NEEDS_SUPPLEMENT') return '#d97706';
+    if (s.status === 'APPROVED' || s.status === 'ENROLLED') return '#15803d';
+    if (s.status === 'CLOSED') return '#94a3b8';
+    return '#1e4e8c';
+  });
 
   const statusChartData = {
-    labels: byStatus.map((s) => s.label),
+    labels: byStatus.map((s) => STATUS_META[s.status]?.label || s.label),
     datasets: [
       {
         label: 'Số hồ sơ',
         data: byStatus.map((s) => s.count),
-        backgroundColor: byStatus.map((s) => STATUS_META[s.status]?.hex || '#1d4ed8'),
-        borderRadius: 6,
+        backgroundColor: statusBarColors,
+        borderRadius: 4,
+        maxBarThickness: 34,
       },
     ],
   };
 
-  const sourceColors = ['#0f3a70', '#f37021', '#0d9488', '#2563eb', '#d97706', '#7c3aed', '#64748b'];
   const sourceChartData = {
     labels: bySource.map((s) => s.source),
     datasets: [
       {
         data: bySource.map((s) => s.count),
-        backgroundColor: bySource.map((_, idx) => sourceColors[idx % sourceColors.length]),
+        backgroundColor: bySource.map((_, idx) => SOURCE_PALETTE[idx % SOURCE_PALETTE.length]),
         borderWidth: 2,
         borderColor: '#ffffff',
+        hoverOffset: 3,
       },
     ],
   };
 
-  const canExport = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
-
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Compact Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold text-dnu-navy">Tổng quan &amp; Thống kê tuyển sinh</h1>
-          <p className="text-sm text-slate-500">
-            {user?.role === 'CONSULTANT'
-              ? 'Số liệu thống kê các hồ sơ thí sinh đang được phân công cho bạn.'
-              : 'Báo cáo tình hình hồ sơ thí sinh, xử lý trùng lặp và hiệu quả chăm sóc toàn Phòng Tuyển sinh.'}
-          </p>
+          <h1 className="text-lg font-semibold text-slate-900">Tổng quan tuyển sinh</h1>
+          {user?.role === 'CONSULTANT' && (
+            <p className="text-xs text-slate-500 mt-0.5">Phạm vi: Hồ sơ được phân công cho bạn</p>
+          )}
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={fetchStats}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700"
-          >
-            <RefreshCw className="w-4 h-4" />
+          <button onClick={fetchStats} className="btn-secondary text-[13px]">
+            <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
             Làm mới
           </button>
           {canExport && (
             <button
               onClick={handleExport}
               disabled={exporting}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+              className="btn-secondary text-[13px]"
             >
-              <Download className="w-4 h-4" />
-              {exporting ? 'Đang xuất...' : 'Xuất báo cáo Excel'}
+              <Download className="w-3.5 h-3.5 text-slate-500" />
+              {exporting ? 'Đang xuất...' : 'Xuất Excel'}
             </button>
           )}
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
-        <Link to="/applicants" className="bg-white rounded-xl border border-slate-200 p-4 hover:shadow-md transition border-t-4 border-t-blue-700">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Tổng hồ sơ hoạt động</span>
-            <Users className="w-4 h-4 text-blue-700" />
+      {/* Unified KPI Metric Strip */}
+      <div className="panel grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 overflow-hidden">
+        <Link to="/applicants" className="p-4 hover:bg-slate-50/70 transition block">
+          <div className="text-xs font-medium text-slate-500">Hồ sơ đang quản lý</div>
+          <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-1.5">
+            {kpi.totalApplicants}
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1.5">{kpi.totalApplicants}</div>
-          <div className="text-xs text-slate-500 mt-1">Đã gộp lưu vết: {kpi.mergedArchivedCount} hồ sơ</div>
+          <div className="text-[11.5px] text-slate-400 mt-1">
+            Đã gộp lưu trữ: {kpi.mergedArchivedCount}
+          </div>
         </Link>
 
-        <Link to={user?.role === 'CONSULTANT' ? '/applicants' : '/assignments'} className="bg-white rounded-xl border border-slate-200 p-4 hover:shadow-md transition border-t-4 border-t-sky-500">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Chưa phân công tư vấn</span>
-            <UserPlus className="w-4 h-4 text-sky-600" />
+        <Link
+          to={user?.role === 'CONSULTANT' ? '/applicants' : '/assignments'}
+          className="p-4 hover:bg-slate-50/70 transition block"
+        >
+          <div className="text-xs font-medium text-slate-500">Chưa phân công</div>
+          <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-1.5">
+            {kpi.unassignedCount}
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1.5">{kpi.unassignedCount}</div>
-          <div className="text-xs text-sky-700 mt-1 font-medium">Chờ phân bổ cán bộ phụ trách</div>
+          <div className="text-[11.5px] text-slate-400 mt-1">Chờ giao cán bộ tư vấn</div>
         </Link>
 
-        <Link to={user?.role === 'CONSULTANT' ? '/applicants' : '/duplicates'} className="bg-white rounded-xl border border-slate-200 p-4 hover:shadow-md transition border-t-4 border-t-dnu-orange">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Cụm nghi trùng lặp</span>
-            <CopyCheck className="w-4 h-4 text-dnu-orange" />
+        <Link
+          to={user?.role === 'CONSULTANT' ? '/applicants' : '/duplicates'}
+          className="p-4 hover:bg-slate-50/70 transition block"
+        >
+          <div className="text-xs font-medium text-slate-500">Nhóm nghi trùng</div>
+          <div
+            className={`text-2xl font-semibold tabular-nums mt-1.5 ${
+              kpi.duplicateGroupCount > 0 ? 'text-dnu-orange' : 'text-slate-900'
+            }`}
+          >
+            {kpi.duplicateGroupCount}
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1.5">{kpi.duplicateGroupCount}</div>
-          <div className="text-xs text-orange-700 mt-1 font-medium">Cần rà soát &amp; gộp hồ sơ</div>
+          <div className="text-[11.5px] text-slate-400 mt-1">Cần rà soát &amp; gộp</div>
         </Link>
 
-        <Link to="/applicants?overdueFollowUp=true" className="bg-white rounded-xl border border-slate-200 p-4 hover:shadow-md transition border-t-4 border-t-amber-500">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Đến hạn / Quá hạn gọi</span>
-            <Clock className="w-4 h-4 text-amber-600" />
+        <Link
+          to="/applicants?overdueFollowUp=true"
+          className="p-4 hover:bg-slate-50/70 transition block"
+        >
+          <div className="text-xs font-medium text-slate-500">Đến / quá hạn hẹn gọi</div>
+          <div
+            className={`text-2xl font-semibold tabular-nums mt-1.5 ${
+              kpi.overdueFollowUpCount > 0 ? 'text-amber-600' : 'text-slate-900'
+            }`}
+          >
+            {kpi.overdueFollowUpCount}
           </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1.5">{kpi.overdueFollowUpCount}</div>
-          <div className="text-xs text-amber-700 mt-1 font-medium">Cần bổ sung: {kpi.needsSupplementCount} hồ sơ</div>
+          <div className="text-[11.5px] text-slate-400 mt-1">
+            Cần bổ sung giấy tờ: {kpi.needsSupplementCount}
+          </div>
         </Link>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-4 border-t-4 border-t-emerald-600">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Đã duyệt / Nhập học</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          </div>
-          <div className="text-2xl font-extrabold text-slate-900 mt-1.5">
+        <div className="p-4 col-span-2 lg:col-span-1">
+          <div className="text-xs font-medium text-slate-500">Đã duyệt / Nhập học</div>
+          <div className="text-2xl font-semibold text-emerald-700 tabular-nums mt-1.5">
             {kpi.approvedCount + kpi.enrolledCount}
           </div>
-          <div className="text-xs text-emerald-700 mt-1 font-medium">
-            Duyệt: {kpi.approvedCount} • Nhập học: {kpi.enrolledCount}
+          <div className="text-[11.5px] text-slate-400 mt-1">
+            Duyệt: {kpi.approvedCount} · Nhập học: {kpi.enrolledCount}
           </div>
         </div>
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5">
-          <h2 className="text-sm font-bold text-dnu-navy mb-4">Phân bố hồ sơ theo trạng thái xử lý</h2>
-          <div className="h-72">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 panel p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-slate-800">Hồ sơ theo trạng thái</h2>
+            <span className="text-xs text-slate-400">Đơn vị: hồ sơ</span>
+          </div>
+          <div className="h-[260px]">
             <Bar
               data={statusChartData}
               options={{
                 responsive: true,
                 maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
+                plugins: {
+                  legend: { display: false },
+                  tooltip: {
+                    backgroundColor: '#0f172a',
+                    padding: 10,
+                    cornerRadius: 6,
+                    titleFont: { size: 12, weight: '600' },
+                    bodyFont: { size: 12 },
+                  },
+                },
                 scales: {
-                  y: { beginAtZero: true, ticks: { precision: 0 } },
-                  x: { ticks: { font: { size: 11 } } },
+                  y: {
+                    beginAtZero: true,
+                    border: { display: false },
+                    grid: { color: '#f1f5f9' },
+                    ticks: { precision: 0, color: '#64748b', font: { size: 11 } },
+                  },
+                  x: {
+                    border: { display: false },
+                    grid: { display: false },
+                    ticks: { color: '#475569', font: { size: 11 } },
+                  },
                 },
               }}
             />
           </div>
         </div>
 
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h2 className="text-sm font-bold text-dnu-navy mb-4">Tỷ trọng theo nguồn tiếp nhận</h2>
-          <div className="h-72 flex items-center justify-center">
-            <Doughnut
-              data={sourceChartData}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                  legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
-                },
-              }}
-            />
+        <div className="lg:col-span-5 panel p-5 flex flex-col">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-slate-800">Nguồn tiếp nhận</h2>
+            <span className="text-xs text-slate-400">{kpi.totalApplicants} hồ sơ</span>
+          </div>
+          <div className="flex-1 flex flex-col sm:flex-row items-center gap-5">
+            <div className="w-[170px] h-[170px] shrink-0">
+              <Doughnut
+                data={sourceChartData}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  cutout: '70%',
+                  plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                      backgroundColor: '#0f172a',
+                      padding: 9,
+                      cornerRadius: 6,
+                    },
+                  },
+                }}
+              />
+            </div>
+            <div className="flex-1 w-full space-y-2 text-[12.5px]">
+              {bySource.map((s, idx) => {
+                const pct = Math.round((s.count / totalSource) * 100);
+                return (
+                  <div key={s.source} className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: SOURCE_PALETTE[idx % SOURCE_PALETTE.length] }}
+                      />
+                      <span className="text-slate-700 truncate">{s.source}</span>
+                    </div>
+                    <div className="tabular-nums shrink-0 text-right">
+                      <span className="font-medium text-slate-900">{s.count}</span>
+                      <span className="text-slate-400 ml-1.5 w-9 inline-block">{pct}%</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Tables: By Major & Consultant Performance */}
+      {/* Bottom Data Tables */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="bg-white rounded-xl border border-slate-200 p-5">
-          <h2 className="text-sm font-bold text-dnu-navy mb-3">Thống kê hồ sơ theo ngành quan tâm</h2>
-          <div className="space-y-3">
-            {byMajor.map((m) => {
-              const pct = kpi.totalApplicants > 0 ? Math.round((m.count / kpi.totalApplicants) * 100) : 0;
-              return (
-                <div key={m.code}>
-                  <div className="flex justify-between text-xs font-semibold mb-1">
-                    <span className="text-slate-700 truncate pr-2">
-                      {m.code !== 'KHAC' ? `${m.code} – ` : ''}{m.name}
-                    </span>
-                    <span className="text-dnu-navy shrink-0">{m.count} hồ sơ ({pct}%)</span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div className="h-full bg-dnu-navy rounded-full" style={{ width: `${Math.max(4, pct)}%` }} />
-                  </div>
-                </div>
-              );
-            })}
+        <div className="panel overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-800">Theo ngành đăng ký</h2>
+            <span className="text-xs text-slate-400">{byMajor.length} ngành</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
+                <tr>
+                  <th className="py-2.5 px-4 text-left">Ngành học</th>
+                  <th className="py-2.5 px-3 text-right w-20">Số HS</th>
+                  <th className="py-2.5 px-4 text-left w-32">Tỷ trọng</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {byMajor.map((m) => {
+                  const pct =
+                    kpi.totalApplicants > 0 ? Math.round((m.count / kpi.totalApplicants) * 100) : 0;
+                  return (
+                    <tr key={m.code} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-4">
+                        <span className="text-slate-800 font-medium">{m.name}</span>
+                        {m.code !== 'KHAC' && (
+                          <span className="ml-2 text-[11.5px] font-mono text-slate-400">{m.code}</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-medium text-slate-800 tabular-nums">
+                        {m.count}
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <div className="flex items-center gap-2">
+                          <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-dnu-navy rounded-full"
+                              style={{ width: `${Math.max(3, pct)}%` }}
+                            />
+                          </div>
+                          <span className="text-[11.5px] text-slate-500 tabular-nums w-8 text-right">
+                            {pct}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
 
         {consultantPerformance.length > 0 && (
-          <div className="bg-white rounded-xl border border-slate-200 p-5">
-            <h2 className="text-sm font-bold text-dnu-navy mb-3">Hiệu quả chăm sóc theo Cán bộ tư vấn</h2>
+          <div className="panel overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-800">Tình hình xử lý theo cán bộ tư vấn</h2>
+              <Link to="/assignments" className="text-xs font-medium text-dnu-navy hover:underline">
+                Phân công →
+              </Link>
+            </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 text-xs text-slate-500 text-left">
-                    <th className="py-2 pr-2">Cán bộ tư vấn</th>
-                    <th className="py-2 px-2 text-center">Được giao</th>
-                    <th className="py-2 px-2 text-center">Đã liên hệ</th>
-                    <th className="py-2 px-2 text-center">Lượt CS</th>
-                    <th className="py-2 pl-2 text-center">Duyệt / NH</th>
+              <table className="w-full text-[13px]">
+                <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
+                  <tr>
+                    <th className="py-2.5 px-4 text-left">Cán bộ</th>
+                    <th className="py-2.5 px-2.5 text-right">Được giao</th>
+                    <th className="py-2.5 px-2.5 text-right">Đã liên hệ</th>
+                    <th className="py-2.5 px-2.5 text-right">Lượt CS</th>
+                    <th className="py-2.5 px-4 text-right">Duyệt / NH</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 tabular-nums">
                   {consultantPerformance.map((c) => (
-                    <tr key={c.id} className="hover:bg-slate-50">
-                      <td className="py-2.5 pr-2">
-                        <div className="font-semibold text-slate-800">{c.fullName}</div>
-                        <div className="text-xs text-slate-400">{c.email}</div>
+                    <tr key={c.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-slate-800">{c.fullName}</div>
+                        <div className="text-[11.5px] text-slate-400">{c.email}</div>
                       </td>
-                      <td className="py-2.5 px-2 text-center font-bold text-slate-700">{c.assigned}</td>
-                      <td className="py-2.5 px-2 text-center text-blue-700 font-semibold">{c.contacted}</td>
-                      <td className="py-2.5 px-2 text-center text-slate-600">{c.careLogs}</td>
-                      <td className="py-2.5 pl-2 text-center font-bold text-emerald-700">
+                      <td className="py-2.5 px-2.5 text-right font-medium text-slate-800">{c.assigned}</td>
+                      <td className="py-2.5 px-2.5 text-right text-slate-700">{c.contacted}</td>
+                      <td className="py-2.5 px-2.5 text-right text-slate-600">{c.careLogs}</td>
+                      <td className="py-2.5 px-4 text-right font-medium text-emerald-700">
                         {c.submittedOrApproved} / {c.enrolled}
                       </td>
                     </tr>

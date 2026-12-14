@@ -1,27 +1,17 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Phone,
-  Mail,
-  MapPin,
-  School,
-  AlertTriangle,
-  MessageSquarePlus,
-  ClipboardCheck,
-  History,
-  CheckSquare,
-} from 'lucide-react';
+import { ArrowLeft, AlertTriangle } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   STATUS_META,
-  INTEREST_META,
   CHANNEL_META,
+  ACTION_META,
   DOC_CHECKLIST_ITEMS,
   formatDate,
   formatDateTime,
 } from '../utils/labels';
+import { StatusDot, InterestTag } from '../components/StatusBadge';
 
 export default function ApplicantDetailPage() {
   const { id } = useParams();
@@ -63,13 +53,15 @@ export default function ApplicantDetailPage() {
       setChecklist(data.docChecklist || {});
       setCareForm((f) => ({ ...f, interestLevel: data.interestLevel }));
     } catch (err) {
-      setError(err.response?.data?.message || 'Không thể tải chi tiết hồ sơ.');
+      setError(err.response?.data?.message || 'Không thể tải thông tin hồ sơ.');
     } finally {
       setLoading(false);
     }
   }, [id]);
 
-  useEffect(() => { fetchDetail(); }, [fetchDetail]);
+  useEffect(() => {
+    fetchDetail();
+  }, [fetchDetail]);
 
   const handleAddCareLog = async (e) => {
     e.preventDefault();
@@ -78,10 +70,10 @@ export default function ApplicantDetailPage() {
     try {
       await api.post(`/applicants/${id}/care-logs`, careForm);
       setCareForm((f) => ({ ...f, note: '', nextFollowUpAt: '' }));
-      setFeedbackMsg('Đã lưu nhật ký chăm sóc thí sinh thành công.');
+      setFeedbackMsg('Đã ghi nhận lượt chăm sóc.');
       fetchDetail();
     } catch (err) {
-      setFeedbackMsg(err.response?.data?.message || 'Lỗi lưu nhật ký chăm sóc.');
+      setFeedbackMsg(err.response?.data?.message || 'Không thể lưu nhật ký chăm sóc.');
     } finally {
       setCareSaving(false);
     }
@@ -97,174 +89,220 @@ export default function ApplicantDetailPage() {
         docChecklist: checklist,
         reviewNote,
       });
-      setFeedbackMsg('Đã cập nhật trạng thái kiểm duyệt hồ sơ và ghi lịch sử.');
+      setFeedbackMsg('Đã cập nhật trạng thái kiểm duyệt hồ sơ.');
       fetchDetail();
     } catch (err) {
-      setFeedbackMsg(err.response?.data?.message || 'Lỗi kiểm duyệt hồ sơ.');
+      setFeedbackMsg(err.response?.data?.message || 'Không thể cập nhật kiểm duyệt.');
     } finally {
       setReviewSaving(false);
     }
   };
 
-  if (loading) return <div className="p-8 text-center text-slate-500">Đang tải hồ sơ thí sinh...</div>;
+  if (loading) {
+    return <div className="panel p-12 text-center text-sm text-slate-400">Đang tải hồ sơ...</div>;
+  }
+
   if (error) {
     return (
-      <div className="bg-rose-50 border border-rose-200 rounded-xl p-6 text-rose-700 space-y-3">
-        <div className="font-bold">{error}</div>
-        <Link to="/applicants" className="inline-flex items-center gap-1 text-sm font-semibold underline">
-          <ArrowLeft className="w-4 h-4" /> Quay lại danh sách hồ sơ
+      <div className="panel p-6 space-y-3 border-rose-200 bg-rose-50/50 text-rose-700">
+        <div className="font-medium text-sm">{error}</div>
+        <Link to="/applicants" className="inline-flex items-center gap-1.5 text-xs font-medium underline">
+          <ArrowLeft className="w-3.5 h-3.5" /> Quay lại danh sách hồ sơ
         </Link>
       </div>
     );
   }
 
-  const st = STATUS_META[applicant.status] || { label: applicant.status, color: 'bg-slate-100 text-slate-700' };
-  const intr = INTEREST_META[applicant.interestLevel] || INTEREST_META.WARM;
   const canCare = ['ADMIN', 'MANAGER', 'CONSULTANT'].includes(user?.role);
   const canReview = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <Link to="/applicants" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-dnu-navy">
-          <ArrowLeft className="w-4 h-4" />
-          Quay lại danh sách hồ sơ
-        </Link>
-        <div className="flex items-center gap-2">
-          <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${intr.color}`}>{intr.label}</span>
-          <span className={`text-xs font-bold px-3 py-1 rounded-full border ${st.color}`}>{st.label}</span>
+    <div className="space-y-4">
+      {/* Top Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <Link
+            to="/applicants"
+            className="inline-flex items-center gap-1 text-[13px] text-slate-500 hover:text-dnu-navy"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Danh sách
+          </Link>
+          <span className="text-slate-300">/</span>
+          <span className="font-mono text-xs text-slate-500">{applicant.code}</span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <InterestTag level={applicant.interestLevel} />
+          <StatusDot status={applicant.status} />
         </div>
       </div>
 
-      {/* Duplicate Warning Banner */}
+      {/* Duplicate Notice */}
       {duplicates.length > 0 && (
-        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="bg-amber-50/80 border border-amber-200 border-l-[3px] border-l-amber-500 rounded-md px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 text-amber-900">
-            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-            <div className="text-sm">
-              <div className="font-bold">Phát hiện {duplicates.length} hồ sơ có thông tin trùng lặp với thí sinh này!</div>
-              <div className="text-xs text-amber-800 mt-0.5">
-                Trùng với: {duplicates.map((d) => `${d.code} (${d.fullName} – ${d.phone})`).join(', ')}
-              </div>
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="text-[13px]">
+              <span className="font-medium">
+                Có {duplicates.length} hồ sơ khác trùng thông tin liên hệ:
+              </span>{' '}
+              <span className="text-amber-800">
+                {duplicates.map((d) => `${d.code} (${d.fullName} – ${d.phone})`).join(', ')}
+              </span>
             </div>
           </div>
           {canReview && (
             <Link
               to="/duplicates"
-              className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 text-center"
+              className="px-3 py-1.5 rounded-md bg-white border border-amber-300 hover:bg-amber-100/60 text-amber-900 text-xs font-medium shrink-0 text-center"
             >
-              Đi tới Gộp hồ sơ trùng
+              Xem &amp; gộp hồ sơ
             </Link>
           )}
         </div>
       )}
 
       {feedbackMsg && (
-        <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm font-medium">
+        <div className="px-4 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px]">
           {feedbackMsg}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left Profile 360 Card */}
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 h-fit">
-          <div className="border-b pb-3">
-            <div className="text-xs font-mono font-bold text-dnu-orange">{applicant.code}</div>
-            <h1 className="text-xl font-extrabold text-dnu-navy mt-0.5">{applicant.fullName}</h1>
-            <div className="text-xs text-slate-500 mt-1">
-              Ngành quan tâm: <strong className="text-slate-700">{applicant.major?.name || 'Chưa chọn'}</strong>
+      {/* Main 2-Column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left Profile Info */}
+        <div className="lg:col-span-4 panel divide-y divide-slate-100">
+          <div className="p-5">
+            <div className="text-[11.5px] font-mono text-slate-400">{applicant.code}</div>
+            <h1 className="text-lg font-semibold text-slate-900 mt-0.5">{applicant.fullName}</h1>
+            <div className="text-[13px] text-slate-600 mt-1">
+              {applicant.major ? `${applicant.major.code} – ${applicant.major.name}` : 'Chưa chọn ngành đăng ký'}
             </div>
           </div>
 
-          <div className="space-y-2.5 text-sm">
-            <div className="flex items-center gap-2 text-slate-700">
-              <Phone className="w-4 h-4 text-slate-400" />
-              <span className="font-semibold">{applicant.phone}</span>
+          <div className="p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
+              Thông tin thí sinh
             </div>
-            <div className="flex items-center gap-2 text-slate-700">
-              <Mail className="w-4 h-4 text-slate-400" />
-              <span>{applicant.email || 'Chưa có email'}</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-700">
-              <MapPin className="w-4 h-4 text-slate-400" />
-              <span>{applicant.province || 'Chưa cập nhật tỉnh/thành'}</span>
-            </div>
-            <div className="flex items-center gap-2 text-slate-700">
-              <School className="w-4 h-4 text-slate-400" />
-              <span>{applicant.highSchool || 'Chưa cập nhật trường THPT'}</span>
-            </div>
-          </div>
-
-          <div className="border-t pt-3 space-y-1.5 text-xs text-slate-600">
-            <div>Số CCCD: <strong className="text-slate-800">{applicant.cccd || '—'}</strong></div>
-            <div>Nguồn tiếp nhận: <strong className="text-slate-800">{applicant.source}</strong></div>
-            <div>Cán bộ phụ trách: <strong className="text-dnu-navy">{applicant.assignedTo?.fullName || 'Chưa phân công'}</strong></div>
-            <div>Lịch hẹn chăm sóc: <strong className="text-amber-700">{formatDate(applicant.nextFollowUpAt)}</strong></div>
-            <div>Người kiểm duyệt: <strong className="text-slate-800">{applicant.reviewedBy?.fullName || '—'}</strong></div>
-            {applicant.reviewNote && (
-              <div className="mt-2 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">
-                <strong>Ghi chú kiểm duyệt:</strong> {applicant.reviewNote}
+            <dl className="space-y-2.5 text-[13px]">
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Điện thoại</dt>
+                <dd className="font-medium text-slate-900 tabular-nums text-right">{applicant.phone}</dd>
               </div>
-            )}
-            {applicant.interestedNote && (
-              <div className="mt-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-700">
-                <strong>Ghi chú ban đầu:</strong> {applicant.interestedNote}
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Số CCCD</dt>
+                <dd className="text-slate-800 tabular-nums text-right">{applicant.cccd || '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Email</dt>
+                <dd className="text-slate-800 text-right truncate">{applicant.email || '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Tỉnh / TP</dt>
+                <dd className="text-slate-800 text-right">{applicant.province || '—'}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Trường THPT</dt>
+                <dd className="text-slate-800 text-right">{applicant.highSchool || '—'}</dd>
+              </div>
+            </dl>
+          </div>
+
+          <div className="p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
+              Theo dõi xử lý
+            </div>
+            <dl className="space-y-2.5 text-[13px]">
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Nguồn tiếp nhận</dt>
+                <dd className="text-slate-800 text-right">{applicant.source}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Phụ trách</dt>
+                <dd className="font-medium text-slate-900 text-right">
+                  {applicant.assignedTo?.fullName || 'Chưa phân công'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Hẹn gọi lại</dt>
+                <dd className="text-slate-800 tabular-nums text-right">
+                  {formatDate(applicant.nextFollowUpAt)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Kiểm duyệt bởi</dt>
+                <dd className="text-slate-800 text-right">{applicant.reviewedBy?.fullName || '—'}</dd>
+              </div>
+            </dl>
+
+            {(applicant.interestedNote || applicant.reviewNote) && (
+              <div className="mt-4 pt-3.5 border-t border-slate-100 space-y-2 text-xs">
+                {applicant.interestedNote && (
+                  <div className="bg-slate-50 border border-slate-200/80 rounded p-2.5 text-slate-700">
+                    <div className="font-medium text-slate-500 mb-0.5">Ghi chú ban đầu</div>
+                    {applicant.interestedNote}
+                  </div>
+                )}
+                {applicant.reviewNote && (
+                  <div className="bg-amber-50/70 border border-amber-200/80 rounded p-2.5 text-amber-900">
+                    <div className="font-medium text-amber-800 mb-0.5">Ghi chú kiểm duyệt</div>
+                    {applicant.reviewNote}
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
 
-        {/* Right Tabs: Care Logs / Review / Status History */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div className="flex border-b border-slate-200 bg-slate-50">
-            <button
-              onClick={() => setActiveTab('care')}
-              className={`flex-1 py-3 px-4 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition ${
-                activeTab === 'care' ? 'border-dnu-navy text-dnu-navy bg-white' : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <MessageSquarePlus className="w-4 h-4" />
-              Lịch sử chăm sóc ({applicant.careLogs?.length || 0})
-            </button>
-            <button
-              onClick={() => setActiveTab('review')}
-              className={`flex-1 py-3 px-4 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition ${
-                activeTab === 'review' ? 'border-dnu-navy text-dnu-navy bg-white' : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <ClipboardCheck className="w-4 h-4" />
-              Kiểm duyệt &amp; Trạng thái
-            </button>
-            <button
-              onClick={() => setActiveTab('history')}
-              className={`flex-1 py-3 px-4 text-sm font-bold flex items-center justify-center gap-2 border-b-2 transition ${
-                activeTab === 'history' ? 'border-dnu-navy text-dnu-navy bg-white' : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              <History className="w-4 h-4" />
-              Lưu vết ({applicant.statusHistories?.length || 0})
-            </button>
+        {/* Right Tabs Workspace */}
+        <div className="lg:col-span-8 panel overflow-hidden">
+          <div className="flex border-b border-slate-200 px-2 bg-[#fafbfc]">
+            {[
+              { key: 'care', label: `Nhật ký chăm sóc (${applicant.careLogs?.length || 0})` },
+              { key: 'review', label: 'Kiểm duyệt hồ sơ' },
+              { key: 'history', label: `Lịch sử thay đổi (${applicant.statusHistories?.length || 0})` },
+            ].map((t) => (
+              <button
+                key={t.key}
+                onClick={() => setActiveTab(t.key)}
+                className={`px-4 py-3 text-[13px] font-medium border-b-2 -mb-px transition ${
+                  activeTab === t.key
+                    ? 'border-dnu-navy text-dnu-navy'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
 
           <div className="p-5">
             {/* TAB 1: CARE LOGS */}
             {activeTab === 'care' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 {canCare && (
-                  <form onSubmit={handleAddCareLog} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                    <div className="text-xs font-bold uppercase text-dnu-navy">Ghi nhận lượt chăm sóc mới</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <form
+                    onSubmit={handleAddCareLog}
+                    className="bg-[#f9fafb] border border-slate-200 rounded-md p-4 space-y-3"
+                  >
+                    <div className="text-xs font-semibold text-slate-700">Thêm lượt chăm sóc</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       <select
                         value={careForm.channel}
                         onChange={(e) => setCareForm({ ...careForm, channel: e.target.value })}
-                        className="px-3 py-2 border rounded-lg text-sm bg-white"
+                        className="input-base py-1.5 text-[13px]"
                       >
-                        {Object.entries(CHANNEL_META).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                        {Object.entries(CHANNEL_META).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
                       </select>
                       <select
                         value={careForm.outcome}
                         onChange={(e) => setCareForm({ ...careForm, outcome: e.target.value })}
-                        className="px-3 py-2 border rounded-lg text-sm bg-white"
+                        className="input-base py-1.5 text-[13px]"
                       >
                         <option>Nghe máy - Quan tâm</option>
                         <option>Hẹn gọi lại</option>
@@ -277,11 +315,11 @@ export default function ApplicantDetailPage() {
                       <select
                         value={careForm.interestLevel}
                         onChange={(e) => setCareForm({ ...careForm, interestLevel: e.target.value })}
-                        className="px-3 py-2 border rounded-lg text-sm bg-white"
+                        className="input-base py-1.5 text-[13px]"
                       >
-                        <option value="HOT">Mức độ: Hot</option>
-                        <option value="WARM">Mức độ: Warm</option>
-                        <option value="COLD">Mức độ: Cold</option>
+                        <option value="HOT">Quan tâm: Cao</option>
+                        <option value="WARM">Quan tâm: Trung bình</option>
+                        <option value="COLD">Quan tâm: Thấp</option>
                       </select>
                     </div>
                     <textarea
@@ -289,54 +327,59 @@ export default function ApplicantDetailPage() {
                       rows={2}
                       value={careForm.note}
                       onChange={(e) => setCareForm({ ...careForm, note: e.target.value })}
-                      placeholder="Nhập chi tiết nội dung trao đổi với thí sinh / phụ huynh..."
-                      className="w-full px-3 py-2 border rounded-lg text-sm bg-white"
+                      placeholder="Ghi ngắn gọn nội dung trao đổi với thí sinh hoặc phụ huynh..."
+                      className="input-base text-[13px]"
                     />
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="font-semibold text-slate-600">Đặt lịch hẹn chăm sóc tiếp:</span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <label className="flex items-center gap-2 text-xs text-slate-600">
+                        <span>Hẹn gọi lại:</span>
                         <input
                           type="date"
                           value={careForm.nextFollowUpAt}
                           onChange={(e) => setCareForm({ ...careForm, nextFollowUpAt: e.target.value })}
-                          className="px-2.5 py-1.5 border rounded-lg bg-white text-xs"
+                          className="px-2.5 py-1 border border-slate-300 rounded-md bg-white text-xs text-slate-700"
                         />
-                      </div>
-                      <button
-                        type="submit"
-                        disabled={careSaving}
-                        className="px-4 py-2 rounded-lg bg-dnu-navy hover:bg-blue-900 text-white text-xs font-bold"
-                      >
-                        {careSaving ? 'Đang lưu...' : 'Lưu nhật ký chăm sóc'}
+                      </label>
+                      <button type="submit" disabled={careSaving} className="btn-primary text-xs py-1.5 px-3.5">
+                        {careSaving ? 'Đang lưu...' : 'Lưu nhật ký'}
                       </button>
                     </div>
                   </form>
                 )}
 
-                <div className="space-y-3">
-                  {applicant.careLogs?.length === 0 ? (
-                    <div className="text-center py-6 text-sm text-slate-400">Chưa có lượt chăm sóc nào được ghi nhận.</div>
-                  ) : (
-                    applicant.careLogs.map((log) => (
-                      <div key={log.id} className="border border-slate-200 rounded-xl p-3.5 bg-white">
-                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
-                          <div className="flex items-center gap-2">
-                            <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">
+                {applicant.careLogs?.length === 0 ? (
+                  <div className="py-8 text-center text-[13px] text-slate-400">
+                    Chưa có lượt chăm sóc nào.
+                  </div>
+                ) : (
+                  <div className="relative pl-5 border-l border-slate-200 space-y-5 ml-1.5">
+                    {applicant.careLogs.map((log) => (
+                      <div key={log.id} className="relative">
+                        <span className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 rounded-full bg-white border-2 border-dnu-navy" />
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <div className="flex items-center gap-2 text-[13px]">
+                            <span className="font-semibold text-slate-900">{log.outcome}</span>
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
                               {CHANNEL_META[log.channel] || log.channel}
                             </span>
-                            <span className="font-bold text-slate-800">{log.outcome}</span>
                           </div>
-                          <span className="text-slate-400">{formatDateTime(log.createdAt)}</span>
+                          <span className="text-xs text-slate-400 tabular-nums">
+                            {formatDateTime(log.createdAt)}
+                          </span>
                         </div>
-                        <p className="text-sm text-slate-700">{log.note}</p>
-                        <div className="text-xs text-slate-500 mt-2 flex items-center justify-between">
-                          <span>Thực hiện bởi: <strong>{log.consultant?.fullName}</strong></span>
-                          {log.nextFollowUpAt && <span className="text-amber-700 font-medium">Hẹn gọi lại: {formatDate(log.nextFollowUpAt)}</span>}
+                        <p className="text-[13px] text-slate-700 mt-1 leading-relaxed">{log.note}</p>
+                        <div className="text-xs text-slate-400 mt-1.5 flex flex-wrap items-center gap-3">
+                          <span>Cán bộ: {log.consultant?.fullName}</span>
+                          {log.nextFollowUpAt && (
+                            <span className="text-amber-700">
+                              Hẹn tiếp: {formatDate(log.nextFollowUpAt)}
+                            </span>
+                          )}
                         </div>
                       </div>
-                    ))
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -344,26 +387,25 @@ export default function ApplicantDetailPage() {
             {activeTab === 'review' && (
               <form onSubmit={handleReviewSubmit} className="space-y-5">
                 <div>
-                  <div className="text-xs font-bold uppercase text-dnu-navy mb-2.5 flex items-center gap-1.5">
-                    <CheckSquare className="w-4 h-4" />
-                    Danh mục rà soát tính đầy đủ của hồ sơ
+                  <div className="text-xs font-semibold text-slate-700 mb-2">
+                    Danh mục giấy tờ đối chiếu
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
                     {DOC_CHECKLIST_ITEMS.map((item) => (
                       <label
                         key={item.key}
-                        className={`flex items-center gap-2.5 p-3 rounded-xl border text-sm cursor-pointer ${
-                          checklist[item.key] ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold' : 'bg-white border-slate-200 text-slate-700'
-                        }`}
+                        className="flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer hover:bg-slate-50/70"
                       >
                         <input
                           type="checkbox"
                           disabled={!canReview}
                           checked={Boolean(checklist[item.key])}
                           onChange={(e) => setChecklist({ ...checklist, [item.key]: e.target.checked })}
-                          className="w-4 h-4 rounded"
+                          className="w-4 h-4 rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
                         />
-                        <span>{item.label}</span>
+                        <span className={checklist[item.key] ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                          {item.label}
+                        </span>
                       </label>
                     ))}
                   </div>
@@ -371,68 +413,92 @@ export default function ApplicantDetailPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">Trạng thái hồ sơ</label>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                      Trạng thái hồ sơ
+                    </label>
                     <select
                       disabled={!canReview}
                       value={reviewStatus}
                       onChange={(e) => setReviewStatus(e.target.value)}
-                      className="w-full px-3 py-2.5 border rounded-lg text-sm bg-white disabled:bg-slate-100"
+                      className="input-base disabled:bg-slate-100"
                     >
                       {Object.entries(STATUS_META).map(([k, v]) => (
-                        <option key={k} value={k}>{v.label}</option>
+                        <option key={k} value={k}>
+                          {v.label}
+                        </option>
                       ))}
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Ghi chú / Lý do kiểm duyệt {['NEEDS_SUPPLEMENT', 'CLOSED'].includes(reviewStatus) && <span className="text-rose-600">(* Bắt buộc)</span>}
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Ghi chú kiểm duyệt{' '}
+                    {['NEEDS_SUPPLEMENT', 'CLOSED'].includes(reviewStatus) && (
+                      <span className="text-rose-600">*</span>
+                    )}
                   </label>
                   <textarea
                     disabled={!canReview}
                     rows={3}
                     value={reviewNote}
                     onChange={(e) => setReviewNote(e.target.value)}
-                    placeholder="Ghi rõ giấy tờ còn thiếu hoặc kết quả đối chiếu hồ sơ..."
-                    className="w-full px-3 py-2 border rounded-lg text-sm disabled:bg-slate-100"
+                    placeholder="Ghi rõ giấy tờ còn thiếu hoặc kết quả rà soát..."
+                    className="input-base disabled:bg-slate-100"
                   />
                 </div>
 
                 {canReview ? (
-                  <button
-                    type="submit"
-                    disabled={reviewSaving}
-                    className="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold"
-                  >
-                    {reviewSaving ? 'Đang cập nhật...' : 'Lưu kết quả kiểm duyệt'}
+                  <button type="submit" disabled={reviewSaving} className="btn-primary">
+                    {reviewSaving ? 'Đang lưu...' : 'Cập nhật kiểm duyệt'}
                   </button>
                 ) : (
-                  <div className="text-xs text-slate-500 italic">
-                    Chỉ Cán bộ kiểm duyệt, Quản lý tuyển sinh hoặc Quản trị viên mới có quyền cập nhật kết quả kiểm duyệt hồ sơ.
-                  </div>
+                  <p className="text-xs text-slate-400">
+                    Tài khoản hiện tại chỉ có quyền xem thông tin kiểm duyệt.
+                  </p>
                 )}
               </form>
             )}
 
             {/* TAB 3: AUDIT / STATUS HISTORY */}
             {activeTab === 'history' && (
-              <div className="space-y-2.5">
-                {applicant.statusHistories?.map((h) => (
-                  <div key={h.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                    <div>
-                      <span className="inline-block px-2 py-0.5 rounded bg-dnu-navy text-white font-bold mr-2">{h.action}</span>
-                      {h.fromStatus && h.toStatus && h.fromStatus !== h.toStatus && (
-                        <span className="font-semibold text-blue-700 mr-2">
-                          {STATUS_META[h.fromStatus]?.label || h.fromStatus} → {STATUS_META[h.toStatus]?.label || h.toStatus}
-                        </span>
-                      )}
-                      <span className="text-slate-700">{h.reason}</span>
-                      <div className="text-slate-500 mt-1">Bởi: <strong>{h.changedBy?.fullName}</strong></div>
-                    </div>
-                    <div className="text-slate-400 shrink-0">{formatDateTime(h.createdAt)}</div>
-                  </div>
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full text-[13px]">
+                  <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
+                    <tr>
+                      <th className="py-2 px-3 text-left">Thời gian</th>
+                      <th className="py-2 px-3 text-left">Thao tác</th>
+                      <th className="py-2 px-3 text-left">Chi tiết</th>
+                      <th className="py-2 px-3 text-left">Người thực hiện</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {applicant.statusHistories?.map((h) => (
+                      <tr key={h.id}>
+                        <td className="py-2.5 px-3 text-xs text-slate-500 whitespace-nowrap tabular-nums">
+                          {formatDateTime(h.createdAt)}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span className="text-xs font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                            {ACTION_META[h.action] || h.action}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700">
+                          {h.fromStatus && h.toStatus && h.fromStatus !== h.toStatus && (
+                            <span className="font-medium text-dnu-navy mr-1.5">
+                              {STATUS_META[h.fromStatus]?.label || h.fromStatus} →{' '}
+                              {STATUS_META[h.toStatus]?.label || h.toStatus}:
+                            </span>
+                          )}
+                          <span>{h.reason || '—'}</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-xs text-slate-600 whitespace-nowrap">
+                          {h.changedBy?.fullName || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

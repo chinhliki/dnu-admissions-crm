@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, BookOpen, Plus } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_META } from '../utils/labels';
@@ -10,8 +10,15 @@ export default function AdminPage() {
   const [users, setUsers] = useState([]);
   const [majors, setMajors] = useState([]);
   const [msg, setMsg] = useState('');
+  const [showModal, setShowModal] = useState(false);
 
-  const [newUser, setNewUser] = useState({ fullName: '', email: '', password: 'Password@123', phone: '', role: 'CONSULTANT' });
+  const [newUser, setNewUser] = useState({
+    fullName: '',
+    email: '',
+    password: 'Password@123',
+    phone: '',
+    role: 'CONSULTANT',
+  });
   const [newMajor, setNewMajor] = useState({ code: '', name: '', faculty: '', quota: 200 });
 
   const loadAll = async () => {
@@ -20,7 +27,9 @@ export default function AdminPage() {
     setMajors(mRes.data.data || []);
   };
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => {
+    loadAll();
+  }, []);
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
@@ -28,10 +37,11 @@ export default function AdminPage() {
     try {
       await api.post('/users', newUser);
       setNewUser({ fullName: '', email: '', password: 'Password@123', phone: '', role: 'CONSULTANT' });
-      setMsg('Đã tạo tài khoản cán bộ mới thành công.');
+      setShowModal(false);
+      setMsg('Đã thêm tài khoản cán bộ mới.');
       loadAll();
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Lỗi tạo tài khoản.');
+      setMsg(err.response?.data?.message || 'Không thể tạo tài khoản.');
     }
   };
 
@@ -51,117 +61,121 @@ export default function AdminPage() {
     try {
       await api.post('/majors', newMajor);
       setNewMajor({ code: '', name: '', faculty: '', quota: 200 });
-      setMsg('Đã thêm ngành học mới thành công.');
+      setShowModal(false);
+      setMsg('Đã thêm ngành đào tạo mới.');
       loadAll();
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Lỗi thêm ngành học.');
+      setMsg(err.response?.data?.message || 'Không thể thêm ngành học.');
     }
   };
 
   const isAdmin = user?.role === 'ADMIN';
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-extrabold text-dnu-navy">Quản trị Tài khoản &amp; Danh mục ngành học</h1>
-        <p className="text-sm text-slate-500">Quản lý tài khoản cán bộ nội bộ, phân quyền RBAC và danh mục ngành đào tạo.</p>
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <h1 className="text-lg font-semibold text-slate-900">Tài khoản &amp; Danh mục ngành học</h1>
+        {((tab === 'users' && isAdmin) || tab === 'majors') && (
+          <button onClick={() => setShowModal(true)} className="btn-primary text-[13px] self-start sm:self-auto">
+            <Plus className="w-4 h-4" />
+            {tab === 'users' ? 'Thêm tài khoản' : 'Thêm ngành học'}
+          </button>
+        )}
       </div>
 
-      {msg && <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm font-semibold">{msg}</div>}
+      {msg && (
+        <div className="px-4 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px]">
+          {msg}
+        </div>
+      )}
 
-      <div className="flex gap-2">
-        <button
-          onClick={() => setTab('users')}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${tab === 'users' ? 'bg-dnu-navy text-white' : 'bg-white border text-slate-600'}`}
-        >
-          <Shield className="w-4 h-4" />
-          Tài khoản &amp; Phân quyền ({users.length})
-        </button>
-        <button
-          onClick={() => setTab('majors')}
-          className={`px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-2 ${tab === 'majors' ? 'bg-dnu-navy text-white' : 'bg-white border text-slate-600'}`}
-        >
-          <BookOpen className="w-4 h-4" />
-          Danh mục ngành học ({majors.length})
-        </button>
-      </div>
+      {/* Tabbed Panel */}
+      <div className="panel overflow-hidden">
+        <div className="flex border-b border-slate-200 px-2 bg-[#fafbfc]">
+          <button
+            onClick={() => {
+              setTab('users');
+              setShowModal(false);
+            }}
+            className={`px-4 py-3 text-[13px] font-medium border-b-2 -mb-px transition ${
+              tab === 'users'
+                ? 'border-dnu-navy text-dnu-navy'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Tài khoản cán bộ ({users.length})
+          </button>
+          <button
+            onClick={() => {
+              setTab('majors');
+              setShowModal(false);
+            }}
+            className={`px-4 py-3 text-[13px] font-medium border-b-2 -mb-px transition ${
+              tab === 'majors'
+                ? 'border-dnu-navy text-dnu-navy'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Danh mục ngành học ({majors.length})
+          </button>
+        </div>
 
-      {tab === 'users' && (
-        <div className="space-y-4">
-          {isAdmin && (
-            <form onSubmit={handleCreateUser} className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Họ và tên *</label>
-                <input required value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Email *</label>
-                <input required type="email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Mật khẩu *</label>
-                <input required value={newUser.password} onChange={(e) => setNewUser({ ...newUser, password: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">SĐT</label>
-                <input value={newUser.phone} onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-600 mb-1">Vai trò RBAC</label>
-                <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                  {Object.entries(ROLE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-                </select>
-              </div>
-              <button type="submit" className="px-3.5 py-2 rounded-lg bg-dnu-navy text-white text-sm font-bold flex items-center justify-center gap-1">
-                <Plus className="w-4 h-4" /> Tạo mới
-              </button>
-            </form>
-          )}
-
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-600">
+        {/* Users Table */}
+        {tab === 'users' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
                 <tr>
-                  <th className="py-3 px-4 text-left">Họ tên / Email</th>
-                  <th className="py-3 px-3 text-left">Vai trò</th>
-                  <th className="py-3 px-3 text-center">Hồ sơ phụ trách</th>
-                  <th className="py-3 px-3 text-center">Trạng thái</th>
-                  {isAdmin && <th className="py-3 px-4 text-right">Thao tác</th>}
+                  <th className="py-2.5 px-4 text-left">Cán bộ</th>
+                  <th className="py-2.5 px-3 text-left">Vai trò</th>
+                  <th className="py-2.5 px-3 text-right">Hồ sơ phụ trách</th>
+                  <th className="py-2.5 px-3 text-left">Trạng thái</th>
+                  {isAdmin && <th className="py-2.5 px-4 text-right">Thao tác</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {users.map((u) => (
-                  <tr key={u.id}>
-                    <td className="py-3 px-4">
-                      <div className="font-bold text-slate-800">{u.fullName}</div>
-                      <div className="text-xs text-slate-500">{u.email}</div>
+                  <tr key={u.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-4">
+                      <div className="font-medium text-slate-900">{u.fullName}</div>
+                      <div className="text-xs text-slate-400">{u.email}</div>
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-2.5 px-3">
                       {isAdmin ? (
                         <select
                           value={u.role}
                           onChange={(e) => handleRoleChange(u, e.target.value)}
-                          className="px-2.5 py-1 border rounded-lg text-xs font-semibold bg-white"
+                          className="px-2.5 py-1 border border-slate-300 rounded-md text-xs text-slate-700 bg-white focus:outline-none focus:border-dnu-navy"
                         >
-                          {Object.entries(ROLE_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                          {Object.entries(ROLE_META).map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v.label}
+                            </option>
+                          ))}
                         </select>
                       ) : (
-                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${ROLE_META[u.role]?.badge}`}>
-                          {ROLE_META[u.role]?.label}
-                        </span>
+                        <span className="text-slate-700">{ROLE_META[u.role]?.label || u.role}</span>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-center font-bold">{u.assignedCount}</td>
-                    <td className="py-3 px-3 text-center">
-                      <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${u.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                        {u.isActive ? 'Đang hoạt động' : 'Đã khóa'}
+                    <td className="py-2.5 px-3 text-right font-medium text-slate-700 tabular-nums">
+                      {u.assignedCount}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            u.isActive ? 'bg-emerald-500' : 'bg-rose-500'
+                          }`}
+                        />
+                        {u.isActive ? 'Hoạt động' : 'Đã khóa'}
                       </span>
                     </td>
                     {isAdmin && (
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right">
                         <button
                           onClick={() => handleToggleUser(u)}
-                          className="text-xs font-bold px-3 py-1 rounded-lg border hover:bg-slate-50"
+                          className="text-xs font-medium text-slate-600 hover:text-dnu-navy px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
                         >
                           {u.isActive ? 'Khóa' : 'Mở khóa'}
                         </button>
@@ -172,56 +186,184 @@ export default function AdminPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
+        )}
 
-      {tab === 'majors' && (
-        <div className="space-y-4">
-          <form onSubmit={handleCreateMajor} className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Mã ngành *</label>
-              <input required value={newMajor.code} onChange={(e) => setNewMajor({ ...newMajor, code: e.target.value })} placeholder="7480201" className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Tên ngành *</label>
-              <input required value={newMajor.name} onChange={(e) => setNewMajor({ ...newMajor, name: e.target.value })} placeholder="Công nghệ thông tin" className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Khoa quản lý *</label>
-              <input required value={newMajor.faculty} onChange={(e) => setNewMajor({ ...newMajor, faculty: e.target.value })} placeholder="Khoa CNTT" className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-600 mb-1">Chỉ tiêu dự kiến</label>
-              <input type="number" value={newMajor.quota} onChange={(e) => setNewMajor({ ...newMajor, quota: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" />
-            </div>
-            <button type="submit" className="px-3.5 py-2 rounded-lg bg-dnu-navy text-white text-sm font-bold flex items-center justify-center gap-1">
-              <Plus className="w-4 h-4" /> Thêm ngành
-            </button>
-          </form>
-
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 border-b text-xs uppercase text-slate-600">
+        {/* Majors Table */}
+        {tab === 'majors' && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-[13px]">
+              <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
                 <tr>
-                  <th className="py-3 px-4 text-left">Mã ngành</th>
-                  <th className="py-3 px-3 text-left">Tên ngành</th>
-                  <th className="py-3 px-3 text-left">Khoa quản lý</th>
-                  <th className="py-3 px-3 text-center">Chỉ tiêu</th>
-                  <th className="py-3 px-4 text-center">Hồ sơ quan tâm</th>
+                  <th className="py-2.5 px-4 text-left">Mã ngành</th>
+                  <th className="py-2.5 px-3 text-left">Tên ngành</th>
+                  <th className="py-2.5 px-3 text-left">Khoa quản lý</th>
+                  <th className="py-2.5 px-3 text-right">Chỉ tiêu</th>
+                  <th className="py-2.5 px-4 text-right">Hồ sơ đăng ký</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 tabular-nums">
                 {majors.map((m) => (
-                  <tr key={m.id}>
-                    <td className="py-3 px-4 font-mono font-bold text-dnu-navy">{m.code}</td>
-                    <td className="py-3 px-3 font-semibold text-slate-800">{m.name}</td>
-                    <td className="py-3 px-3 text-slate-600">{m.faculty}</td>
-                    <td className="py-3 px-3 text-center">{m.quota}</td>
-                    <td className="py-3 px-4 text-center font-bold text-blue-700">{m.applicantCount}</td>
+                  <tr key={m.id} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-4 font-mono text-xs font-medium text-dnu-navy">{m.code}</td>
+                    <td className="py-2.5 px-3 font-medium text-slate-900">{m.name}</td>
+                    <td className="py-2.5 px-3 text-slate-600">{m.faculty}</td>
+                    <td className="py-2.5 px-3 text-right text-slate-700">{m.quota}</td>
+                    <td className="py-2.5 px-4 text-right font-medium text-slate-900">
+                      {m.applicantCount}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      {/* Add User Modal */}
+      {showModal && tab === 'users' && isAdmin && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Thêm tài khoản cán bộ</h2>
+              <button
+                onClick={() => setShowModal(false)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateUser} className="p-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Họ và tên *</label>
+                <input
+                  required
+                  value={newUser.fullName}
+                  onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })}
+                  className="input-base"
+                  placeholder="Nguyễn Thị Lan"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Email *</label>
+                <input
+                  required
+                  type="email"
+                  value={newUser.email}
+                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  className="input-base"
+                  placeholder="lan@dainam.edu.vn"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Mật khẩu *</label>
+                  <input
+                    required
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Số điện thoại</label>
+                  <input
+                    value={newUser.phone}
+                    onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Vai trò</label>
+                <select
+                  value={newUser.role}
+                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                  className="input-base"
+                >
+                  {Object.entries(ROLE_META).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" className="btn-primary">
+                  Tạo tài khoản
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Major Modal */}
+      {showModal && tab === 'majors' && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Thêm ngành đào tạo</h2>
+              <button
+                onClick={() => setShowModal(false)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateMajor} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Mã ngành *</label>
+                  <input
+                    required
+                    value={newMajor.code}
+                    onChange={(e) => setNewMajor({ ...newMajor, code: e.target.value })}
+                    placeholder="7480201"
+                    className="input-base"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Chỉ tiêu</label>
+                  <input
+                    type="number"
+                    value={newMajor.quota}
+                    onChange={(e) => setNewMajor({ ...newMajor, quota: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Tên ngành *</label>
+                <input
+                  required
+                  value={newMajor.name}
+                  onChange={(e) => setNewMajor({ ...newMajor, name: e.target.value })}
+                  placeholder="Công nghệ thông tin"
+                  className="input-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Khoa quản lý *</label>
+                <input
+                  required
+                  value={newMajor.faculty}
+                  onChange={(e) => setNewMajor({ ...newMajor, faculty: e.target.value })}
+                  placeholder="Khoa Công nghệ thông tin"
+                  className="input-base"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setShowModal(false)} className="btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" className="btn-primary">
+                  Lưu ngành học
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

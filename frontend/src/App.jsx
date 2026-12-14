@@ -12,7 +12,7 @@ import AdminPage from './pages/AdminPage';
 
 function PrivateRoute({ children, roles }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-slate-500">Đang khởi động hệ thống...</div>;
+  if (loading) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-400 bg-[#f5f6f8]">Đang tải...</div>;
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;
   return children;

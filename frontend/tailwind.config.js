@@ -5,10 +5,14 @@ export default {
     extend: {
       colors: {
         dnu: {
-          navy: '#0f3a70',
-          blue: '#1d4ed8',
-          orange: '#f37021',
+          navy: '#123a6d',
+          navyHover: '#0d2c54',
+          blue: '#1e56a0',
+          orange: '#ef6c1e',
         },
+      },
+      fontFamily: {
+        sans: ['Inter', 'Segoe UI', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },

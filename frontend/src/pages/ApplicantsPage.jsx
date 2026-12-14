@@ -5,16 +5,14 @@ import {
   Plus,
   Upload,
   Download,
-  Eye,
   AlertTriangle,
   X,
-  FileSpreadsheet,
-  Phone,
-  Clock,
+  ChevronRight,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STATUS_META, INTEREST_META, SOURCES, formatDate } from '../utils/labels';
+import { STATUS_META, SOURCES, formatDate } from '../utils/labels';
+import { StatusDot, InterestTag } from '../components/StatusBadge';
 
 export default function ApplicantsPage() {
   const { user } = useAuth();
@@ -79,7 +77,9 @@ export default function ApplicantsPage() {
     setLoading(true);
     try {
       const params = { limit: 15, ...filters };
-      Object.keys(params).forEach((k) => { if (!params[k]) delete params[k]; });
+      Object.keys(params).forEach((k) => {
+        if (!params[k]) delete params[k];
+      });
       const res = await api.get('/applicants', { params });
       setItems(res.data.data || []);
       setPagination(res.data.pagination || { total: 0, page: 1, totalPages: 1 });
@@ -90,8 +90,29 @@ export default function ApplicantsPage() {
     }
   }, [filters]);
 
-  useEffect(() => { fetchMeta(); }, [fetchMeta]);
-  useEffect(() => { fetchApplicants(); }, [fetchApplicants]);
+  useEffect(() => {
+    fetchMeta();
+  }, [fetchMeta]);
+  useEffect(() => {
+    fetchApplicants();
+  }, [fetchApplicants]);
+
+  const hasActiveFilters = Boolean(
+    filters.q || filters.status || filters.majorId || filters.assignedToId || filters.interestLevel || filters.overdueFollowUp
+  );
+
+  const resetFilters = () => {
+    setFilters({
+      q: '',
+      status: '',
+      majorId: '',
+      assignedToId: '',
+      source: '',
+      interestLevel: '',
+      overdueFollowUp: '',
+      page: 1,
+    });
+  };
 
   const handleCreate = async (e, allowDuplicate = false) => {
     if (e) e.preventDefault();
@@ -102,8 +123,16 @@ export default function ApplicantsPage() {
       setShowCreate(false);
       setDupWarning([]);
       setForm({
-        fullName: '', phone: '', cccd: '', email: '', province: '',
-        highSchool: '', majorId: '', source: 'Nhập trực tiếp', interestLevel: 'WARM', interestedNote: '',
+        fullName: '',
+        phone: '',
+        cccd: '',
+        email: '',
+        province: '',
+        highSchool: '',
+        majorId: '',
+        source: 'Nhập trực tiếp',
+        interestLevel: 'WARM',
+        interestedNote: '',
       });
       fetchApplicants();
     } catch (err) {
@@ -111,7 +140,7 @@ export default function ApplicantsPage() {
         setDupWarning(err.response.data.duplicates);
         setCreateError(err.response.data.message);
       } else {
-        setCreateError(err.response?.data?.message || 'Không thể tạo hồ sơ mới.');
+        setCreateError(err.response?.data?.message || 'Không thể lưu hồ sơ mới.');
       }
     } finally {
       setSaving(false);
@@ -143,7 +172,7 @@ export default function ApplicantsPage() {
       setImportResult(res.data);
       fetchApplicants();
     } catch (err) {
-      setImportResult({ error: err.response?.data?.message || 'Import Excel thất bại.' });
+      setImportResult({ error: err.response?.data?.message || 'Nhập tệp Excel thất bại.' });
     } finally {
       setImporting(false);
     }
@@ -168,191 +197,237 @@ export default function ApplicantsPage() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-dnu-navy">Quản lý Hồ sơ thí sinh</h1>
-          <p className="text-sm text-slate-500">
-            Tổng số: <strong>{pagination.total}</strong> hồ sơ đang quản lý
-            {user?.role === 'CONSULTANT' && ' (chỉ hiển thị hồ sơ được phân công cho bạn)'}
-          </p>
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-semibold text-slate-900">Hồ sơ thí sinh</h1>
+          <span className="text-xs text-slate-500 tabular-nums">
+            {pagination.total} hồ sơ
+            {user?.role === 'CONSULTANT' ? ' phụ trách' : ''}
+          </span>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {canCreate && (
-            <>
-              <button
-                onClick={() => { setShowImport(true); setImportResult(null); setImportFile(null); }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700"
-              >
-                <Upload className="w-4 h-4 text-blue-700" />
-                Import Excel
-              </button>
-              <button
-                onClick={() => { setShowCreate(true); setCreateError(''); setDupWarning([]); }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-dnu-navy hover:bg-blue-900 text-white text-sm font-semibold shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                Thêm hồ sơ mới
-              </button>
-            </>
+            <button
+              onClick={() => {
+                setShowImport(true);
+                setImportResult(null);
+                setImportFile(null);
+              }}
+              className="btn-secondary text-[13px]"
+            >
+              <Upload className="w-3.5 h-3.5 text-slate-500" />
+              Nhập Excel
+            </button>
           )}
           {canExport && (
-            <button
-              onClick={handleExport}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
-            >
-              <Download className="w-4 h-4" />
+            <button onClick={handleExport} className="btn-secondary text-[13px]">
+              <Download className="w-3.5 h-3.5 text-slate-500" />
               Xuất Excel
+            </button>
+          )}
+          {canCreate && (
+            <button
+              onClick={() => {
+                setShowCreate(true);
+                setCreateError('');
+                setDupWarning([]);
+              }}
+              className="btn-primary text-[13px]"
+            >
+              <Plus className="w-4 h-4" />
+              Thêm hồ sơ
             </button>
           )}
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3">
-        <div className="lg:col-span-2 relative">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={filters.q}
-            onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
-            placeholder="Tìm mã HS, họ tên, SĐT, CCCD, email..."
-            className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none"
-          />
-        </div>
+      {/* Unified Filter + Data Table Panel */}
+      <div className="panel overflow-hidden">
+        {/* Toolbar Filters */}
+        <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center gap-2.5 bg-white">
+          <div className="relative flex-1 min-w-[220px] max-w-sm">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={filters.q}
+              onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
+              placeholder="Tìm mã HS, họ tên, SĐT, CCCD..."
+              className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-md text-[13px] focus:outline-none focus:border-dnu-navy focus:ring-2 focus:ring-dnu-navy/15"
+            />
+          </div>
 
-        <select
-          value={filters.status}
-          onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
-          className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-        >
-          <option value="">Tất cả trạng thái</option>
-          {Object.entries(STATUS_META).map(([k, v]) => (
-            <option key={k} value={k}>{v.label}</option>
-          ))}
-        </select>
-
-        <select
-          value={filters.majorId}
-          onChange={(e) => setFilters((f) => ({ ...f, majorId: e.target.value, page: 1 }))}
-          className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
-        >
-          <option value="">Tất cả ngành học</option>
-          {majors.map((m) => (
-            <option key={m.id} value={m.id}>{m.code} – {m.name}</option>
-          ))}
-        </select>
-
-        {['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role) ? (
           <select
-            value={filters.assignedToId}
-            onChange={(e) => setFilters((f) => ({ ...f, assignedToId: e.target.value, page: 1 }))}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+            value={filters.status}
+            onChange={(e) => setFilters((f) => ({ ...f, status: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
           >
-            <option value="">Tất cả cán bộ tư vấn</option>
-            {consultants.map((c) => (
-              <option key={c.id} value={c.id}>{c.fullName}</option>
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(STATUS_META).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v.label}
+              </option>
             ))}
           </select>
-        ) : (
+
           <select
-            value={filters.interestLevel}
-            onChange={(e) => setFilters((f) => ({ ...f, interestLevel: e.target.value, page: 1 }))}
-            className="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
+            value={filters.majorId}
+            onChange={(e) => setFilters((f) => ({ ...f, majorId: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 max-w-[200px] focus:outline-none focus:border-dnu-navy"
           >
-            <option value="">Tất cả mức độ</option>
-            <option value="HOT">Hot</option>
-            <option value="WARM">Warm</option>
-            <option value="COLD">Cold</option>
+            <option value="">Tất cả ngành học</option>
+            {majors.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.code} – {m.name}
+              </option>
+            ))}
           </select>
-        )}
 
-        <label className="flex items-center gap-2 px-3 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer bg-slate-50">
-          <input
-            type="checkbox"
-            checked={filters.overdueFollowUp === 'true'}
-            onChange={(e) => setFilters((f) => ({ ...f, overdueFollowUp: e.target.checked ? 'true' : '', page: 1 }))}
-            className="rounded text-dnu-orange"
-          />
-          <span>Đến / quá hạn gọi</span>
-        </label>
-      </div>
+          {['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role) ? (
+            <select
+              value={filters.assignedToId}
+              onChange={(e) => setFilters((f) => ({ ...f, assignedToId: e.target.value, page: 1 }))}
+              className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+            >
+              <option value="">Tất cả cán bộ</option>
+              {consultants.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.fullName}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <select
+              value={filters.interestLevel}
+              onChange={(e) => setFilters((f) => ({ ...f, interestLevel: e.target.value, page: 1 }))}
+              className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+            >
+              <option value="">Mức quan tâm</option>
+              <option value="HOT">Cao</option>
+              <option value="WARM">Trung bình</option>
+              <option value="COLD">Thấp</option>
+            </select>
+          )}
 
-      {/* Table */}
-      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-300 rounded-md text-[12.5px] text-slate-700 cursor-pointer select-none hover:bg-slate-50">
+            <input
+              type="checkbox"
+              checked={filters.overdueFollowUp === 'true'}
+              onChange={(e) =>
+                setFilters((f) => ({ ...f, overdueFollowUp: e.target.checked ? 'true' : '', page: 1 }))
+              }
+              className="rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
+            />
+            <span>Quá hạn hẹn</span>
+          </label>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="text-xs text-slate-500 hover:text-dnu-navy px-1.5 py-1"
+            >
+              Xóa lọc
+            </button>
+          )}
+        </div>
+
+        {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
+          <table className="w-full text-[13px]">
+            <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
               <tr>
-                <th className="py-3 px-4 text-left">Mã HS / Thí sinh</th>
-                <th className="py-3 px-3 text-left">Liên hệ &amp; CCCD</th>
-                <th className="py-3 px-3 text-left">Ngành / Nguồn</th>
-                <th className="py-3 px-3 text-center">Mức độ</th>
-                <th className="py-3 px-3 text-center">Trạng thái</th>
-                <th className="py-3 px-3 text-left">Phụ trách &amp; Hẹn gọi</th>
-                <th className="py-3 px-4 text-right">Thao tác</th>
+                <th className="py-2.5 px-4 text-left">Thí sinh</th>
+                <th className="py-2.5 px-3 text-left">Liên hệ</th>
+                <th className="py-2.5 px-3 text-left">Ngành / Nguồn</th>
+                <th className="py-2.5 px-3 text-left">Quan tâm</th>
+                <th className="py-2.5 px-3 text-left">Trạng thái</th>
+                <th className="py-2.5 px-3 text-left">Phụ trách</th>
+                <th className="py-2.5 px-4 text-right w-16" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
-                <tr><td colSpan={7} className="py-10 text-center text-slate-400">Đang tải danh sách hồ sơ...</td></tr>
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    Đang tải danh sách...
+                  </td>
+                </tr>
               ) : items.length === 0 ? (
-                <tr><td colSpan={7} className="py-10 text-center text-slate-400">Không tìm thấy hồ sơ thí sinh nào khớp bộ lọc.</td></tr>
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                    Không có hồ sơ phù hợp với bộ lọc hiện tại.
+                  </td>
+                </tr>
               ) : (
                 items.map((a) => {
-                  const st = STATUS_META[a.status] || { label: a.status, color: 'bg-slate-100 text-slate-700' };
-                  const intr = INTEREST_META[a.interestLevel] || INTEREST_META.WARM;
-                  const isOverdue = a.nextFollowUpAt && new Date(a.nextFollowUpAt) <= new Date() && !['ENROLLED', 'CLOSED'].includes(a.status);
+                  const isOverdue =
+                    a.nextFollowUpAt &&
+                    new Date(a.nextFollowUpAt) <= new Date() &&
+                    !['ENROLLED', 'CLOSED'].includes(a.status);
                   return (
-                    <tr key={a.id} className="hover:bg-blue-50/30 transition">
-                      <td className="py-3 px-4">
-                        <Link to={`/applicants/${a.id}`} className="font-bold text-dnu-navy hover:underline block">
+                    <tr key={a.id} className="hover:bg-slate-50/80 transition">
+                      <td className="py-2.5 px-4">
+                        <Link
+                          to={`/applicants/${a.id}`}
+                          className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
+                        >
                           {a.fullName}
                         </Link>
-                        <div className="text-xs text-slate-500">
-                          <span className="font-mono font-semibold text-slate-600">{a.code}</span>
-                          {a.highSchool ? ` • ${a.highSchool}` : ''}
+                        <div className="text-[11.5px] text-slate-500 mt-0.5">
+                          <span className="font-mono text-slate-600">{a.code}</span>
+                          {a.highSchool ? ` · ${a.highSchool}` : ''}
                         </div>
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1 font-semibold text-slate-700">
-                          <Phone className="w-3.5 h-3.5 text-slate-400" />
-                          {a.phone}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {a.cccd ? `CCCD: ${a.cccd}` : 'Chưa có CCCD'}
+
+                      <td className="py-2.5 px-3 tabular-nums">
+                        <div className="text-slate-800 font-medium">{a.phone}</div>
+                        <div className="text-[11.5px] text-slate-400">
+                          {a.cccd || 'Chưa có CCCD'}
                         </div>
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="font-medium text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
-                        <div className="text-xs text-slate-500">{a.source} • {a.careLogCount} lượt CS</div>
+
+                      <td className="py-2.5 px-3">
+                        <div className="text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
+                        <div className="text-[11.5px] text-slate-400">
+                          {a.source} · {a.careLogCount} lượt CS
+                        </div>
                       </td>
-                      <td className="py-3 px-3 text-center">
-                        <span className={`inline-block text-xs font-bold px-2 py-0.5 rounded-full border ${intr.color}`}>
-                          {intr.label}
-                        </span>
+
+                      <td className="py-2.5 px-3">
+                        <InterestTag level={a.interestLevel} />
                       </td>
-                      <td className="py-3 px-3 text-center">
-                        <span className={`inline-block text-xs font-semibold px-2.5 py-1 rounded-full border ${st.color}`}>
-                          {st.label}
-                        </span>
+
+                      <td className="py-2.5 px-3">
+                        <StatusDot status={a.status} />
                       </td>
-                      <td className="py-3 px-3">
-                        <div className="text-xs font-semibold text-slate-700">
-                          {a.assignedTo ? a.assignedTo.fullName : <span className="text-orange-600">Chưa phân công</span>}
+
+                      <td className="py-2.5 px-3">
+                        <div className="text-[12.5px] text-slate-700">
+                          {a.assignedTo ? (
+                            a.assignedTo.fullName
+                          ) : (
+                            <span className="text-slate-400 italic">Chưa phân công</span>
+                          )}
                         </div>
                         {a.nextFollowUpAt && (
-                          <div className={`text-xs flex items-center gap-1 mt-0.5 ${isOverdue ? 'text-rose-600 font-bold' : 'text-slate-500'}`}>
-                            <Clock className="w-3 h-3" />
-                            Hẹn: {formatDate(a.nextFollowUpAt)} {isOverdue ? '(Quá hạn)' : ''}
+                          <div
+                            className={`text-[11.5px] mt-0.5 tabular-nums ${
+                              isOverdue ? 'text-rose-600 font-medium' : 'text-slate-400'
+                            }`}
+                          >
+                            Hẹn: {formatDate(a.nextFollowUpAt)}
+                            {isOverdue ? ' (quá hạn)' : ''}
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right">
+
+                      <td className="py-2.5 px-4 text-right">
                         <Link
                           to={`/applicants/${a.id}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-dnu-navy hover:text-white text-slate-700 text-xs font-semibold transition"
+                          className="inline-flex items-center gap-0.5 text-xs font-medium text-dnu-navy hover:underline"
                         >
-                          <Eye className="w-3.5 h-3.5" />
-                          Chi tiết
+                          Xem
+                          <ChevronRight className="w-3.5 h-3.5" />
                         </Link>
                       </td>
                     </tr>
@@ -365,20 +440,22 @@ export default function ApplicantsPage() {
 
         {/* Pagination */}
         {pagination.totalPages > 1 && (
-          <div className="px-4 py-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600 bg-slate-50">
-            <span>Trang {pagination.page} / {pagination.totalPages} (Tổng {pagination.total} hồ sơ)</span>
+          <div className="px-4 py-2.5 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500 bg-[#f9fafb]">
+            <span className="tabular-nums">
+              Trang {pagination.page} / {pagination.totalPages} · Tổng {pagination.total} hồ sơ
+            </span>
             <div className="flex gap-1.5">
               <button
                 disabled={pagination.page <= 1}
                 onClick={() => setFilters((f) => ({ ...f, page: f.page - 1 }))}
-                className="px-3 py-1 rounded border bg-white disabled:opacity-40 font-semibold"
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 font-medium"
               >
                 Trước
               </button>
               <button
                 disabled={pagination.page >= pagination.totalPages}
                 onClick={() => setFilters((f) => ({ ...f, page: f.page + 1 }))}
-                className="px-3 py-1 rounded border bg-white disabled:opacity-40 font-semibold"
+                className="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 font-medium"
               >
                 Sau
               </button>
@@ -389,28 +466,40 @@ export default function ApplicantsPage() {
 
       {/* CREATE APPLICANT MODAL */}
       {showCreate && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-            <div className="px-5 py-4 bg-dnu-navy text-white flex items-center justify-between">
-              <h2 className="font-bold text-base">Thêm mới Hồ sơ thí sinh</h2>
-              <button onClick={() => setShowCreate(false)}><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-2xl shadow-lg overflow-hidden max-h-[92vh] flex flex-col">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Thêm hồ sơ thí sinh</h2>
+              <button
+                onClick={() => setShowCreate(false)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
             <form onSubmit={(e) => handleCreate(e, false)} className="p-5 overflow-y-auto space-y-4">
               {createError && (
-                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-sm space-y-2">
-                  <div className="flex items-start gap-2 font-bold">
+                <div className="p-3.5 rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-[13px] space-y-2">
+                  <div className="flex items-start gap-2 font-medium">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <span>{createError}</span>
                   </div>
                   {dupWarning.length > 0 && (
                     <div className="pl-6 space-y-1.5">
                       {dupWarning.map((d) => (
-                        <div key={d.id} className="text-xs bg-white p-2 rounded-lg border border-amber-200 flex items-center justify-between">
+                        <div
+                          key={d.id}
+                          className="text-xs bg-white px-2.5 py-2 rounded border border-amber-200 flex items-center justify-between gap-2"
+                        >
                           <div>
-                            <strong>{d.code}</strong> – {d.fullName} ({d.phone} {d.cccd ? `| CCCD: ${d.cccd}` : ''})
+                            <span className="font-mono font-medium">{d.code}</span> – {d.fullName} ({d.phone}
+                            {d.cccd ? ` · CCCD: ${d.cccd}` : ''})
                           </div>
-                          <Link to={`/applicants/${d.id}`} className="text-blue-700 font-bold underline">
+                          <Link
+                            to={`/applicants/${d.id}`}
+                            className="text-dnu-navy font-medium hover:underline shrink-0"
+                          >
                             Mở hồ sơ
                           </Link>
                         </div>
@@ -418,64 +507,125 @@ export default function ApplicantsPage() {
                       <button
                         type="button"
                         onClick={() => handleCreate(null, true)}
-                        className="mt-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                        className="mt-1 px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-medium"
                       >
-                        Vẫn lưu để rà soát / gộp trùng sau
+                        Vẫn lưu hồ sơ (xử lý gộp sau)
                       </button>
                     </div>
                   )}
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Họ và tên *</label>
-                  <input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Nguyễn Văn A" />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Họ và tên <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    required
+                    value={form.fullName}
+                    onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+                    className="input-base"
+                    placeholder="Nguyễn Văn A"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Số điện thoại *</label>
-                  <input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="0981234567 hoặc +84..." />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Số điện thoại <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    required
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    className="input-base"
+                    placeholder="0981234567"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Số CCCD</label>
-                  <input value={form.cccd} onChange={(e) => setForm({ ...form, cccd: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="001208xxxxxx" />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Số CCCD</label>
+                  <input
+                    value={form.cccd}
+                    onChange={(e) => setForm({ ...form, cccd: e.target.value })}
+                    className="input-base"
+                    placeholder="001208xxxxxx"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Email</label>
-                  <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="email@gmail.com" />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    className="input-base"
+                    placeholder="email@gmail.com"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Tỉnh / Thành phố</label>
-                  <input value={form.province} onChange={(e) => setForm({ ...form, province: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Hà Nội" />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Tỉnh / Thành phố</label>
+                  <input
+                    value={form.province}
+                    onChange={(e) => setForm({ ...form, province: e.target.value })}
+                    className="input-base"
+                    placeholder="Hà Nội"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Trường THPT</label>
-                  <input value={form.highSchool} onChange={(e) => setForm({ ...form, highSchool: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="THPT Quang Trung" />
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Trường THPT</label>
+                  <input
+                    value={form.highSchool}
+                    onChange={(e) => setForm({ ...form, highSchool: e.target.value })}
+                    className="input-base"
+                    placeholder="THPT Quang Trung"
+                  />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Ngành quan tâm</label>
-                  <select value={form.majorId} onChange={(e) => setForm({ ...form, majorId: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Ngành quan tâm</label>
+                  <select
+                    value={form.majorId}
+                    onChange={(e) => setForm({ ...form, majorId: e.target.value })}
+                    className="input-base"
+                  >
                     <option value="">-- Chọn ngành --</option>
-                    {majors.map((m) => <option key={m.id} value={m.id}>{m.code} – {m.name}</option>)}
+                    {majors.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.code} – {m.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Nguồn tiếp nhận</label>
-                  <select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm bg-white">
-                    {SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Nguồn tiếp nhận</label>
+                  <select
+                    value={form.source}
+                    onChange={(e) => setForm({ ...form, source: e.target.value })}
+                    className="input-base"
+                  >
+                    {SOURCES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Ghi chú ban đầu</label>
-                <textarea rows={2} value={form.interestedNote} onChange={(e) => setForm({ ...form, interestedNote: e.target.value })} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="Nhu cầu tư vấn hoặc thông tin lưu ý..." />
+                <label className="block text-xs font-medium text-slate-700 mb-1">Ghi chú ban đầu</label>
+                <textarea
+                  rows={2}
+                  value={form.interestedNote}
+                  onChange={(e) => setForm({ ...form, interestedNote: e.target.value })}
+                  className="input-base"
+                  placeholder="Nhu cầu tư vấn hoặc lưu ý thêm..."
+                />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t">
-                <button type="button" onClick={() => setShowCreate(false)} className="px-4 py-2 rounded-lg border text-sm font-semibold">Hủy</button>
-                <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-dnu-navy hover:bg-blue-900 text-white text-sm font-semibold">
-                  {saving ? 'Đang kiểm tra & lưu...' : 'Lưu hồ sơ thí sinh'}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setShowCreate(false)} className="btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" disabled={saving} className="btn-primary">
+                  {saving ? 'Đang lưu...' : 'Lưu hồ sơ'}
                 </button>
               </div>
             </form>
@@ -485,45 +635,67 @@ export default function ApplicantsPage() {
 
       {/* IMPORT EXCEL MODAL */}
       {showImport && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 bg-dnu-navy text-white flex items-center justify-between">
-              <h2 className="font-bold text-base flex items-center gap-2">
-                <FileSpreadsheet className="w-5 h-5" />
-                Import danh sách hồ sơ từ Excel
-              </h2>
-              <button onClick={() => setShowImport(false)}><X className="w-5 h-5" /></button>
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-lg shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Nhập danh sách từ Excel</h2>
+              <button
+                onClick={() => setShowImport(false)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <form onSubmit={handleImportSubmit} className="p-5 space-y-4">
-              <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-xs text-blue-900 flex items-center justify-between gap-2">
-                <span>Chưa có tệp mẫu đúng cột? Tải ngay tệp chuẩn:</span>
-                <button type="button" onClick={handleDownloadTemplate} className="px-2.5 py-1.5 rounded-lg bg-blue-700 text-white font-bold shrink-0">
-                  Tải file mẫu .xlsx
+              <div className="bg-slate-50 border border-slate-200 rounded-md px-3.5 py-2.5 text-xs text-slate-600 flex items-center justify-between gap-2">
+                <span>Tải tệp Excel mẫu đúng cấu trúc cột:</span>
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="text-dnu-navy font-semibold hover:underline shrink-0"
+                >
+                  Tải file mẫu (.xlsx)
                 </button>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Chọn tệp Excel (.xlsx)</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Chọn tệp bảng tính (.xlsx)
+                </label>
                 <input
                   type="file"
                   accept=".xlsx"
                   required
                   onChange={(e) => setImportFile(e.target.files?.[0] || null)}
-                  className="w-full text-sm border rounded-lg p-2"
+                  className="w-full text-[13px] border border-slate-300 rounded-md p-2 file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-medium file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200"
                 />
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
-                <input type="checkbox" checked={skipDuplicates} onChange={(e) => setSkipDuplicates(e.target.checked)} />
-                <span>Tự động bỏ qua các dòng trùng SĐT / CCCD / Email đã có trong hệ thống</span>
+              <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={skipDuplicates}
+                  onChange={(e) => setSkipDuplicates(e.target.checked)}
+                  className="rounded border-slate-300 text-dnu-navy"
+                />
+                <span>Bỏ qua các dòng trùng SĐT, CCCD hoặc Email đã có</span>
               </label>
 
               {importResult && (
-                <div className={`p-3 rounded-xl text-xs space-y-1 border ${importResult.error ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-emerald-50 border-emerald-200 text-emerald-900'}`}>
-                  <div className="font-bold">{importResult.error || importResult.message}</div>
+                <div
+                  className={`p-3 rounded-md text-xs space-y-1 border ${
+                    importResult.error
+                      ? 'bg-rose-50 border-rose-200 text-rose-700'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  }`}
+                >
+                  <div className="font-semibold">{importResult.error || importResult.message}</div>
                   {importResult.duplicates?.length > 0 && (
                     <div className="text-amber-800">
-                      Trùng lặp: {importResult.duplicates.map((d) => `Dòng ${d.rowNumber} (${d.fullName} ↔ ${d.matchedWith.join(',')})`).join('; ')}
+                      Trùng lặp:{' '}
+                      {importResult.duplicates
+                        .map((d) => `Dòng ${d.rowNumber} (${d.fullName} – ${d.matchedWith.join(', ')})`)
+                        .join('; ')}
                     </div>
                   )}
                   {importResult.errors?.length > 0 && (
@@ -532,10 +704,12 @@ export default function ApplicantsPage() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2 border-t">
-                <button type="button" onClick={() => setShowImport(false)} className="px-4 py-2 rounded-lg border text-sm font-semibold">Đóng</button>
-                <button type="submit" disabled={importing || !importFile} className="px-4 py-2 rounded-lg bg-dnu-navy text-white text-sm font-semibold disabled:opacity-50">
-                  {importing ? 'Đang xử lý...' : 'Bắt đầu Import'}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setShowImport(false)} className="btn-secondary">
+                  Đóng
+                </button>
+                <button type="submit" disabled={importing || !importFile} className="btn-primary">
+                  {importing ? 'Đang nhập...' : 'Thực hiện nhập'}
                 </button>
               </div>
             </form>

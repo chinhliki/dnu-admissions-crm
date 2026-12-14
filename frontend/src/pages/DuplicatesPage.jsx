@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CopyCheck, GitMerge, CheckCircle2, RefreshCw, AlertTriangle } from 'lucide-react';
+import { GitMerge, RefreshCw } from 'lucide-react';
 import api from '../services/api';
-import { STATUS_META, formatDate } from '../utils/labels';
+import { formatDate } from '../utils/labels';
+import { StatusDot } from '../components/StatusBadge';
 
 export default function DuplicatesPage() {
   const [clusters, setClusters] = useState([]);
@@ -18,7 +19,9 @@ export default function DuplicatesPage() {
       const data = res.data.data || [];
       setClusters(data);
       const defaults = {};
-      data.forEach((c) => { defaults[c.clusterId] = c.applicants[0]?.id; });
+      data.forEach((c) => {
+        defaults[c.clusterId] = c.applicants[0]?.id;
+      });
       setSelectedPrimary(defaults);
     } catch (err) {
       console.error(err);
@@ -27,7 +30,9 @@ export default function DuplicatesPage() {
     }
   };
 
-  useEffect(() => { fetchDuplicates(); }, []);
+  useEffect(() => {
+    fetchDuplicates();
+  }, []);
 
   const handleMerge = async (cluster) => {
     const primaryId = selectedPrimary[cluster.clusterId];
@@ -40,11 +45,11 @@ export default function DuplicatesPage() {
       const res = await api.post('/applicants/duplicates/merge', {
         primaryId,
         duplicateIds,
-        reason: `Gộp tự động từ cụm trùng (${cluster.matchReasons.join('; ')})`,
+        reason: `Gộp nhóm trùng (${cluster.matchReasons.join('; ')})`,
       });
       const d = res.data.data;
       setBanner(
-        `Đã gộp thành công ${d.mergedCodes.join(', ')} vào hồ sơ chính ${d.primary.code} (bảo toàn thêm ${d.movedCareLogsCount} lượt lịch sử chăm sóc).`
+        `Đã gộp ${d.mergedCodes.join(', ')} vào hồ sơ chính ${d.primary.code} (chuyển ${d.movedCareLogsCount} lượt chăm sóc).`
       );
       fetchDuplicates();
     } catch (err) {
@@ -55,118 +60,170 @@ export default function DuplicatesPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-dnu-navy flex items-center gap-2">
-            <CopyCheck className="w-6 h-6 text-dnu-orange" />
-            Phát hiện &amp; Xử lý Hồ sơ trùng lặp
-          </h1>
-          <p className="text-sm text-slate-500">
-            Hệ thống tự động gom cụm các hồ sơ trùng theo SĐT chuẩn hóa, số CCCD hoặc Email. Khi gộp, toàn bộ thông tin còn thiếu và lịch sử chăm sóc được bảo toàn 100%.
-          </p>
+        <div className="flex items-baseline gap-2.5">
+          <h1 className="text-lg font-semibold text-slate-900">Rà soát trùng lặp</h1>
+          {!loading && (
+            <span className="text-xs text-slate-500 tabular-nums">
+              {clusters.length > 0 ? `${clusters.length} nhóm cần kiểm tra` : 'Không có nhóm trùng'}
+            </span>
+          )}
         </div>
-        <button
-          onClick={fetchDuplicates}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 shrink-0"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Quét lại toàn hệ thống
+        <button onClick={fetchDuplicates} className="btn-secondary text-[13px] self-start sm:self-auto">
+          <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
+          Quét lại
         </button>
       </div>
 
       {banner && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-sm font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-          <span>{banner}</span>
+        <div className="px-4 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px]">
+          {banner}
         </div>
       )}
 
       {loading ? (
-        <div className="p-10 text-center text-slate-400 bg-white rounded-xl border">Đang quét phát hiện dữ liệu trùng lặp...</div>
+        <div className="panel p-12 text-center text-sm text-slate-400">
+          Đang kiểm tra dữ liệu trùng lặp...
+        </div>
       ) : clusters.length === 0 ? (
-        <div className="p-10 text-center bg-white rounded-xl border border-slate-200 space-y-2">
-          <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-          <div className="font-bold text-slate-800">Dữ liệu sạch – Không phát hiện cụm hồ sơ trùng lặp nào!</div>
-          <div className="text-xs text-slate-500">Tất cả SĐT, CCCD và Email của các hồ sơ đang hoạt động đều là duy nhất.</div>
+        <div className="panel p-12 text-center space-y-1">
+          <div className="text-sm font-medium text-slate-700">Không phát hiện hồ sơ trùng lặp</div>
+          <div className="text-xs text-slate-400">
+            Các hồ sơ đang quản lý hiện không trùng SĐT, số CCCD hoặc Email.
+          </div>
         </div>
       ) : (
         <div className="space-y-4">
           {clusters.map((cluster, idx) => {
             const totalLogs = cluster.applicants.reduce((s, a) => s + (a.careLogCount || 0), 0);
             return (
-              <div key={cluster.clusterId} className="bg-white rounded-xl border border-amber-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    <span className="font-bold text-sm text-amber-900">
-                      Cụm trùng #{idx + 1} ({cluster.count} hồ sơ • tổng {totalLogs} lượt chăm sóc)
+              <div key={cluster.clusterId} className="panel overflow-hidden">
+                {/* Cluster Toolbar */}
+                <div className="px-4 py-3 bg-[#f9fafb] border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                    <span className="font-semibold text-slate-800">Nhóm #{idx + 1}</span>
+                    <span className="text-xs text-slate-500 tabular-nums">
+                      ({cluster.count} hồ sơ · {totalLogs} lượt CS)
                     </span>
                     {cluster.matchReasons.map((r) => (
-                      <span key={r} className="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-amber-300 text-amber-800">
+                      <span
+                        key={r}
+                        className="text-[11.5px] font-medium px-2 py-0.5 rounded bg-amber-50 border border-amber-200/80 text-amber-800"
+                      >
                         {r}
                       </span>
                     ))}
                   </div>
+
                   <button
                     onClick={() => handleMerge(cluster)}
                     disabled={mergingId === cluster.clusterId}
-                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-dnu-navy hover:bg-blue-900 text-white text-xs font-bold shrink-0 disabled:opacity-50"
+                    className="btn-primary text-xs py-1.5 px-3 shrink-0"
                   >
                     <GitMerge className="w-3.5 h-3.5" />
-                    {mergingId === cluster.clusterId ? 'Đang gộp...' : 'Gộp vào hồ sơ chính đã chọn'}
+                    {mergingId === cluster.clusterId ? 'Đang gộp...' : 'Gộp vào hồ sơ đã chọn'}
                   </button>
                 </div>
 
-                <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {cluster.applicants.map((app) => {
-                    const isPrimary = selectedPrimary[cluster.clusterId] === app.id;
-                    const st = STATUS_META[app.status] || { label: app.status, color: 'bg-slate-100' };
-                    return (
-                      <label
-                        key={app.id}
-                        className={`block p-3.5 rounded-xl border-2 cursor-pointer transition ${
-                          isPrimary
-                            ? 'border-dnu-navy bg-blue-50/40 shadow-sm'
-                            : 'border-slate-200 hover:border-slate-300 bg-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-2">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="radio"
-                              name={`primary_${cluster.clusterId}`}
-                              checked={isPrimary}
-                              onChange={() => setSelectedPrimary({ ...selectedPrimary, [cluster.clusterId]: app.id })}
-                              className="w-4 h-4 text-dnu-navy"
-                            />
-                            <span className="font-mono text-xs font-bold text-dnu-navy">{app.code}</span>
-                          </div>
-                          {isPrimary && (
-                            <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-dnu-navy text-white">
-                              Giữ làm hồ sơ chính
-                            </span>
-                          )}
-                        </div>
+                {/* Comparison Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[13px]">
+                    <thead className="border-b border-slate-200 text-[11.5px] font-semibold text-slate-500 bg-white">
+                      <tr>
+                        <th className="py-2 px-4 text-left w-24">Giữ chính</th>
+                        <th className="py-2 px-3 text-left">Thí sinh / Mã HS</th>
+                        <th className="py-2 px-3 text-left">SĐT / CCCD</th>
+                        <th className="py-2 px-3 text-left">Email</th>
+                        <th className="py-2 px-3 text-left">Ngành / Nguồn</th>
+                        <th className="py-2 px-3 text-left">Trạng thái</th>
+                        <th className="py-2 px-3 text-left">Phụ trách</th>
+                        <th className="py-2 px-4 text-right">Lượt CS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {cluster.applicants.map((app) => {
+                        const isPrimary = selectedPrimary[cluster.clusterId] === app.id;
+                        return (
+                          <tr
+                            key={app.id}
+                            onClick={() =>
+                              setSelectedPrimary({ ...selectedPrimary, [cluster.clusterId]: app.id })
+                            }
+                            className={`cursor-pointer transition ${
+                              isPrimary ? 'bg-[#f2f6fb]' : 'hover:bg-slate-50/70'
+                            }`}
+                          >
+                            <td className="py-2.5 px-4">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name={`primary_${cluster.clusterId}`}
+                                  checked={isPrimary}
+                                  onChange={() =>
+                                    setSelectedPrimary({
+                                      ...selectedPrimary,
+                                      [cluster.clusterId]: app.id,
+                                    })
+                                  }
+                                  className="w-4 h-4 text-dnu-navy border-slate-300 focus:ring-dnu-navy"
+                                />
+                                {isPrimary && (
+                                  <span className="text-[11px] font-semibold text-dnu-navy">Chính</span>
+                                )}
+                              </div>
+                            </td>
 
-                        <div className="font-bold text-sm text-slate-900">{app.fullName}</div>
-                        <div className="text-xs text-slate-600 space-y-1 mt-1.5">
-                          <div>SĐT: <strong>{app.phone}</strong></div>
-                          <div>CCCD: <strong>{app.cccd || '—'}</strong></div>
-                          <div>Email: <strong>{app.email || '—'}</strong></div>
-                          <div>Ngành: <strong>{app.major?.name || '—'}</strong></div>
-                          <div>Nguồn: {app.source} • Tạo: {formatDate(app.createdAt)}</div>
-                          <div>Phụ trách: <strong>{app.assignedTo?.fullName || 'Chưa phân công'}</strong></div>
-                          <div className="flex items-center justify-between pt-1.5">
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${st.color}`}>{st.label}</span>
-                            <Link to={`/applicants/${app.id}`} className="text-blue-700 font-bold hover:underline">
-                              {app.careLogCount} lượt CS →
-                            </Link>
-                          </div>
-                        </div>
-                      </label>
-                    );
-                  })}
+                            <td className="py-2.5 px-3">
+                              <Link
+                                to={`/applicants/${app.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="font-medium text-slate-900 hover:text-dnu-navy hover:underline"
+                              >
+                                {app.fullName}
+                              </Link>
+                              <div className="text-[11.5px] font-mono text-slate-400">
+                                {app.code} · {formatDate(app.createdAt)}
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-3 tabular-nums">
+                              <div className="font-medium text-slate-800">{app.phone}</div>
+                              <div className="text-[11.5px] text-slate-400">{app.cccd || '—'}</div>
+                            </td>
+
+                            <td className="py-2.5 px-3 text-slate-600 text-xs">{app.email || '—'}</td>
+
+                            <td className="py-2.5 px-3">
+                              <div className="text-slate-800">{app.major?.name || '—'}</div>
+                              <div className="text-[11.5px] text-slate-400">{app.source}</div>
+                            </td>
+
+                            <td className="py-2.5 px-3">
+                              <StatusDot status={app.status} />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-xs text-slate-600">
+                              {app.assignedTo?.fullName || (
+                                <span className="text-slate-400 italic">Chưa giao</span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 px-4 text-right tabular-nums">
+                              <Link
+                                to={`/applicants/${app.id}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-xs font-medium text-dnu-navy hover:underline"
+                              >
+                                {app.careLogCount} lượt
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             );
