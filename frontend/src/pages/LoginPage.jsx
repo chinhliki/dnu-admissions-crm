@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, AlertCircle, ChevronDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { API_BASE_URL } from '../services/api';
 
 const SAMPLE_ACCOUNTS = [
   { label: 'Quản lý tuyển sinh', email: 'quanly@dainam.edu.vn' },
@@ -19,11 +20,19 @@ export default function LoginPage() {
   const [showSample, setShowSample] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [slowNotice, setSlowNotice] = useState(false);
+
+  // Tự động đánh thức backend (Render Free) ngay khi mở trang đăng nhập
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/health`).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setSubmitting(true);
+    setSlowNotice(false);
+    const slowTimer = setTimeout(() => setSlowNotice(true), 4500);
     try {
       await login(email.trim(), password);
       navigate('/dashboard');
@@ -33,6 +42,8 @@ export default function LoginPage() {
           'Không thể đăng nhập. Vui lòng kiểm tra lại email, mật khẩu hoặc kết nối máy chủ.'
       );
     } finally {
+      clearTimeout(slowTimer);
+      setSlowNotice(false);
       setSubmitting(false);
     }
   };
@@ -136,6 +147,11 @@ export default function LoginPage() {
                 >
                   {submitting ? 'Đang xác thực...' : 'Đăng nhập'}
                 </button>
+                {slowNotice && (
+                  <p className="text-xs text-slate-500 mt-2 text-center">
+                    Máy chủ đang khởi động lại sau thời gian nghỉ, vui lòng đợi thêm khoảng 20–40 giây...
+                  </p>
+                )}
               </div>
             </form>
 
