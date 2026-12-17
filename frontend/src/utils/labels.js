@@ -36,6 +36,7 @@ export const ACTION_META = {
   IMPORT: 'Nhập Excel',
   ASSIGN: 'Phân công',
   CARE_LOG: 'Chăm sóc',
+  STATUS_CHANGE: 'Đổi trạng thái',
   REVIEW: 'Kiểm duyệt',
   MERGE: 'Gộp hồ sơ',
   UPDATE: 'Cập nhật',

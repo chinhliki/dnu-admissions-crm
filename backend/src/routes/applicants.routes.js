@@ -43,6 +43,35 @@ router.get('/duplicates/groups', authorize('ADMIN', 'MANAGER', 'REVIEWER'), asyn
   }
 });
 
+// GET /api/applicants/duplicates/merged - Xem danh sách hồ sơ đã gộp lưu vết (không xóa cứng)
+router.get('/duplicates/merged', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
+  try {
+    const mergedList = await prisma.applicant.findMany({
+      where: { isMerged: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+      include: {
+        major: { select: { id: true, code: true, name: true } },
+      },
+    });
+    const primaryIds = [...new Set(mergedList.map((m) => m.mergedIntoId).filter(Boolean))];
+    const primaries = primaryIds.length
+      ? await prisma.applicant.findMany({
+          where: { id: { in: primaryIds } },
+          select: { id: true, code: true, fullName: true, phone: true, status: true },
+        })
+      : [];
+    const primaryMap = new Map(primaries.map((p) => [p.id, p]));
+    const data = mergedList.map((m) => ({
+      ...m,
+      mergedInto: m.mergedIntoId ? primaryMap.get(m.mergedIntoId) || null : null,
+    }));
+    res.json({ total: data.length, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // POST /api/applicants/duplicates/merge
 router.post('/duplicates/merge', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
   try {
@@ -83,6 +112,11 @@ router.post('/assign', authorize('ADMIN', 'MANAGER'), async (req, res, next) => 
         return res.status(404).json({ message: 'Không tìm thấy cán bộ tư vấn đang hoạt động.' });
       }
 
+      const beforeList = await prisma.applicant.findMany({
+        where: { id: { in: applicantIds }, isMerged: false },
+        select: { id: true, assignedToId: true, assignedTo: { select: { fullName: true } } },
+      });
+
       const now = new Date();
       await prisma.$transaction(async (tx) => {
         await tx.applicant.updateMany({
@@ -94,12 +128,18 @@ router.post('/assign', authorize('ADMIN', 'MANAGER'), async (req, res, next) => 
           data: { lastAssignedAt: now },
         });
         await tx.statusHistory.createMany({
-          data: applicantIds.map((aid) => ({
-            applicantId: aid,
+          data: beforeList.map((item) => ({
+            applicantId: item.id,
             changedById: req.user.id,
             action: 'ASSIGN',
-            reason: `Phân công thủ công cho cán bộ: ${consultant.fullName}`,
-            metadata: { consultantId: consultant.id, mode: 'manual' },
+            reason: item.assignedToId
+              ? `Điều chuyển phụ trách từ ${item.assignedTo?.fullName || 'cán bộ cũ'} sang ${consultant.fullName}`
+              : `Phân công thủ công cho cán bộ: ${consultant.fullName}`,
+            metadata: {
+              fromConsultantId: item.assignedToId || null,
+              consultantId: consultant.id,
+              mode: item.assignedToId ? 'reassign' : 'manual',
+            },
           })),
         });
       });
@@ -457,7 +497,9 @@ router.get('/', async (req, res, next) => {
       source,
       interestLevel,
       unassigned,
+      assignedOnly,
       overdueFollowUp,
+      sort = 'newest',
       page = 1,
       limit = 20,
     } = req.query;
@@ -471,15 +513,20 @@ router.get('/', async (req, res, next) => {
       where.assignedToId = null;
     } else if (assignedToId) {
       where.assignedToId = assignedToId;
+    } else if (assignedOnly === 'true') {
+      where.assignedToId = { not: null };
     }
 
-    if (status) where.status = status;
+    if (status) {
+      where.status = status;
+    } else if (overdueFollowUp === 'true') {
+      where.status = { notIn: ['ENROLLED', 'CLOSED'] };
+    }
     if (majorId) where.majorId = majorId;
     if (source) where.source = source;
     if (interestLevel) where.interestLevel = interestLevel;
     if (overdueFollowUp === 'true') {
       where.nextFollowUpAt = { lte: new Date() };
-      where.status = { notIn: ['ENROLLED', 'CLOSED'] };
     }
 
     if (q && String(q).trim()) {
@@ -500,6 +547,11 @@ router.get('/', async (req, res, next) => {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const skip = (pageNum - 1) * limitNum;
 
+    let orderBy = [{ createdAt: 'desc' }];
+    if (sort === 'oldest') orderBy = [{ createdAt: 'asc' }];
+    else if (sort === 'name') orderBy = [{ fullName: 'asc' }];
+    else if (sort === 'followUp') orderBy = [{ nextFollowUpAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }];
+
     const [total, items] = await Promise.all([
       prisma.applicant.count({ where }),
       prisma.applicant.findMany({
@@ -509,7 +561,7 @@ router.get('/', async (req, res, next) => {
           assignedTo: { select: { id: true, fullName: true, email: true } },
           _count: { select: { careLogs: true } },
         },
-        orderBy: [{ createdAt: 'desc' }],
+        orderBy,
         skip,
         take: limitNum,
       }),
@@ -698,29 +750,64 @@ router.put('/:id', authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'), asyn
     } = req.body || {};
 
     const updateData = {};
-    if (fullName !== undefined) updateData.fullName = normalizeName(fullName);
-    if (dob !== undefined) updateData.dob = dob ? new Date(dob) : null;
-    if (gender !== undefined) updateData.gender = gender || null;
+    const changedLabels = [];
+    if (fullName !== undefined) {
+      const cleaned = normalizeName(fullName);
+      if (!cleaned) return res.status(400).json({ message: 'Họ và tên không được để trống.' });
+      if (cleaned !== existing.fullName) changedLabels.push('họ tên');
+      updateData.fullName = cleaned;
+    }
+    if (dob !== undefined) {
+      updateData.dob = dob ? new Date(dob) : null;
+      changedLabels.push('ngày sinh');
+    }
+    if (gender !== undefined) {
+      if ((gender || null) !== existing.gender) changedLabels.push('giới tính');
+      updateData.gender = gender || null;
+    }
     if (phone !== undefined) {
       const np = normalizePhone(phone);
+      if (np.length < 9) {
+        return res.status(400).json({ message: 'Số điện thoại không hợp lệ (cần tối thiểu 9 chữ số).' });
+      }
+      if (np !== existing.normalizedPhone) changedLabels.push('SĐT');
       updateData.phone = np;
       updateData.normalizedPhone = np;
     }
     if (cccd !== undefined) {
       const nc = normalizeCccd(cccd);
+      if (nc !== existing.normalizedCccd) changedLabels.push('CCCD');
       updateData.cccd = nc;
       updateData.normalizedCccd = nc;
     }
     if (email !== undefined) {
       const ne = normalizeEmail(email);
+      if (ne !== existing.normalizedEmail) changedLabels.push('email');
       updateData.email = ne;
       updateData.normalizedEmail = ne;
     }
-    if (province !== undefined) updateData.province = province || null;
-    if (highSchool !== undefined) updateData.highSchool = highSchool || null;
-    if (source !== undefined) updateData.source = source;
-    if (majorId !== undefined) updateData.majorId = majorId || null;
-    if (interestedNote !== undefined) updateData.interestedNote = interestedNote || null;
+    if (province !== undefined) {
+      const pv = province ? String(province).trim() : null;
+      if (pv !== existing.province) changedLabels.push('tỉnh/TP');
+      updateData.province = pv;
+    }
+    if (highSchool !== undefined) {
+      const hs = highSchool ? String(highSchool).trim() : null;
+      if (hs !== existing.highSchool) changedLabels.push('trường THPT');
+      updateData.highSchool = hs;
+    }
+    if (source !== undefined) {
+      if (source !== existing.source) changedLabels.push('nguồn');
+      updateData.source = source;
+    }
+    if (majorId !== undefined) {
+      const mj = majorId || null;
+      if (mj !== existing.majorId) changedLabels.push('ngành quan tâm');
+      updateData.majorId = mj;
+    }
+    if (interestedNote !== undefined) {
+      updateData.interestedNote = interestedNote ? String(interestedNote).trim() : null;
+    }
     if (interestLevel !== undefined) updateData.interestLevel = interestLevel;
     if (nextFollowUpAt !== undefined) updateData.nextFollowUpAt = nextFollowUpAt ? new Date(nextFollowUpAt) : null;
     if (docChecklist !== undefined) updateData.docChecklist = docChecklist;
@@ -748,6 +835,17 @@ router.put('/:id', authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'), asyn
           fromStatus: existing.status,
           toStatus: updateData.status,
           reason: 'Cập nhật trạng thái hồ sơ',
+        },
+      });
+    } else if (changedLabels.length > 0) {
+      await prisma.statusHistory.create({
+        data: {
+          applicantId: existing.id,
+          changedById: req.user.id,
+          action: 'UPDATE',
+          fromStatus: existing.status,
+          toStatus: existing.status,
+          reason: `Cập nhật thông tin hồ sơ (${[...new Set(changedLabels)].join(', ')})`,
         },
       });
     }

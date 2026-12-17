@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -7,10 +7,12 @@ import {
   UserCheck,
   Settings,
   LogOut,
+  KeyRound,
   Menu,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import { ROLE_META } from '../utils/labels';
 
 const PAGE_TITLES = [
@@ -34,12 +36,65 @@ export default function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [badges, setBadges] = useState({
+    unassignedCount: 0,
+    overdueFollowUpCount: 0,
+    duplicateGroupCount: 0,
+  });
+
+  // Change password modal state
+  const [showPwdModal, setShowPwdModal] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwdMsg, setPwdMsg] = useState({ type: '', text: '' });
+  const [pwdSaving, setPwdSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get('/stats/badges')
+      .then((res) => {
+        if (active && res.data) setBadges(res.data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [location.pathname]);
 
   const primaryNav = [
-    { to: '/dashboard', label: 'Tổng quan', icon: BarChart3, roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'] },
-    { to: '/applicants', label: 'Hồ sơ thí sinh', icon: Users, roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'] },
-    { to: '/duplicates', label: 'Rà soát trùng lặp', icon: GitMerge, roles: ['ADMIN', 'MANAGER', 'REVIEWER'] },
-    { to: '/assignments', label: 'Phân công tư vấn', icon: UserCheck, roles: ['ADMIN', 'MANAGER'] },
+    {
+      to: '/dashboard',
+      label: 'Tổng quan',
+      icon: BarChart3,
+      roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'],
+    },
+    {
+      to: '/applicants',
+      label: 'Hồ sơ thí sinh',
+      icon: Users,
+      roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'],
+      badge: badges.overdueFollowUpCount,
+      badgeTone: 'amber',
+      badgeTitle: 'Hồ sơ đến/quá hạn hẹn gọi',
+    },
+    {
+      to: '/duplicates',
+      label: 'Rà soát trùng lặp',
+      icon: GitMerge,
+      roles: ['ADMIN', 'MANAGER', 'REVIEWER'],
+      badge: badges.duplicateGroupCount,
+      badgeTone: 'orange',
+      badgeTitle: 'Nhóm hồ sơ nghi trùng',
+    },
+    {
+      to: '/assignments',
+      label: 'Phân công tư vấn',
+      icon: UserCheck,
+      roles: ['ADMIN', 'MANAGER'],
+      badge: badges.unassignedCount,
+      badgeTone: 'slate',
+      badgeTitle: 'Hồ sơ chưa phân công',
+    },
   ].filter((item) => item.roles.includes(user?.role));
 
   const systemNav = [
@@ -55,6 +110,38 @@ export default function Layout() {
     navigate('/login');
   };
 
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwdMsg({ type: '', text: '' });
+    if (pwdForm.newPassword.length < 6) {
+      setPwdMsg({ type: 'error', text: 'Mật khẩu mới cần tối thiểu 6 ký tự.' });
+      return;
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setPwdMsg({ type: 'error', text: 'Xác nhận mật khẩu mới không khớp.' });
+      return;
+    }
+    setPwdSaving(true);
+    try {
+      const res = await api.put('/auth/change-password', {
+        currentPassword: pwdForm.currentPassword,
+        newPassword: pwdForm.newPassword,
+      });
+      setPwdMsg({ type: 'success', text: res.data.message || 'Đổi mật khẩu thành công.' });
+      setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setPwdMsg({ type: 'error', text: err.response?.data?.message || 'Không thể đổi mật khẩu.' });
+    } finally {
+      setPwdSaving(false);
+    }
+  };
+
+  const badgeToneClass = {
+    orange: 'bg-orange-50 text-dnu-orange border border-orange-200/80',
+    amber: 'bg-amber-50 text-amber-700 border border-amber-200/80',
+    slate: 'bg-slate-100 text-slate-600',
+  };
+
   const renderLink = (item) => {
     const Icon = item.icon;
     return (
@@ -63,7 +150,7 @@ export default function Layout() {
         to={item.to}
         onClick={() => setMobileOpen(false)}
         className={({ isActive }) =>
-          `group relative flex items-center gap-2.5 px-3 py-2 rounded-md text-[13.5px] transition ${
+          `group relative flex items-center justify-between gap-2 px-3 py-2 rounded-md text-[13.5px] transition ${
             isActive
               ? 'bg-[#edf2f8] text-dnu-navy font-semibold'
               : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium'
@@ -75,13 +162,25 @@ export default function Layout() {
             {isActive && (
               <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-dnu-orange" />
             )}
-            <Icon
-              className={`w-[17px] h-[17px] shrink-0 ${
-                isActive ? 'text-dnu-navy' : 'text-slate-400 group-hover:text-slate-600'
-              }`}
-              strokeWidth={1.85}
-            />
-            <span className="truncate">{item.label}</span>
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Icon
+                className={`w-[17px] h-[17px] shrink-0 ${
+                  isActive ? 'text-dnu-navy' : 'text-slate-400 group-hover:text-slate-600'
+                }`}
+                strokeWidth={1.85}
+              />
+              <span className="truncate">{item.label}</span>
+            </span>
+            {item.badge > 0 && (
+              <span
+                title={item.badgeTitle}
+                className={`text-[11px] font-semibold px-1.5 py-0.5 rounded tabular-nums shrink-0 leading-none ${
+                  badgeToneClass[item.badgeTone] || badgeToneClass.slate
+                }`}
+              >
+                {item.badge}
+              </span>
+            )}
           </>
         )}
       </NavLink>
@@ -90,7 +189,6 @@ export default function Layout() {
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      {/* Brand header with official DNU logo */}
       <div className="px-4 py-3.5 border-b border-slate-200 flex items-center gap-3">
         <img
           src="/dnu-logo.png"
@@ -101,13 +199,10 @@ export default function Layout() {
           <div className="text-[13px] font-bold text-dnu-navy leading-tight truncate">
             Phòng Tuyển sinh
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
-            Quản lý hồ sơ
-          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5 truncate">Quản lý hồ sơ</div>
         </div>
       </div>
 
-      {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
         <div>
           <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -126,7 +221,6 @@ export default function Layout() {
         )}
       </nav>
 
-      {/* Subtle institutional footer */}
       <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70">
         <div className="text-[11px] font-medium text-slate-600">Trường Đại học Đại Nam</div>
         <div className="text-[11px] text-slate-400 mt-0.5">Kỳ tuyển sinh 2026</div>
@@ -137,14 +231,14 @@ export default function Layout() {
   return (
     <div className="min-h-screen flex bg-[#f5f6f8]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-[236px] shrink-0 fixed inset-y-0 left-0 z-30">
+      <aside className="hidden lg:block w-[240px] shrink-0 fixed inset-y-0 left-0 z-30">
         <SidebarContent />
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-[236px] h-full shadow-lg">
+          <div className="w-[240px] h-full shadow-lg">
             <SidebarContent />
           </div>
           <div className="flex-1 bg-slate-900/35" onClick={() => setMobileOpen(false)} />
@@ -152,7 +246,7 @@ export default function Layout() {
       )}
 
       {/* Main Content */}
-      <div className="flex-1 lg:pl-[236px] flex flex-col min-w-0">
+      <div className="flex-1 lg:pl-[240px] flex flex-col min-w-0">
         <header className="sticky top-0 z-20 bg-white border-b border-slate-200 px-4 lg:px-6 h-[54px] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -169,7 +263,7 @@ export default function Layout() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-full bg-[#edf2f8] border border-slate-200/80 text-dnu-navy text-xs font-semibold flex items-center justify-center">
                 {getInitials(user?.fullName)}
@@ -183,8 +277,21 @@ export default function Layout() {
             <div className="h-5 w-px bg-slate-200" />
 
             <button
+              onClick={() => {
+                setShowPwdModal(true);
+                setPwdMsg({ type: '', text: '' });
+                setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+              }}
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-dnu-navy hover:bg-slate-100 transition"
+              title="Đổi mật khẩu"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Đổi MK</span>
+            </button>
+
+            <button
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition"
+              className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition"
               title="Đăng xuất"
             >
               <LogOut className="w-3.5 h-3.5" />
@@ -197,6 +304,86 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      {/* Change Password Modal */}
+      {showPwdModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-sm shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Đổi mật khẩu cá nhân</h2>
+              <button
+                onClick={() => setShowPwdModal(false)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleChangePassword} className="p-5 space-y-3.5">
+              {pwdMsg.text && (
+                <div
+                  className={`px-3 py-2 rounded-md text-xs border ${
+                    pwdMsg.type === 'success'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-rose-50 border-rose-200 text-rose-700'
+                  }`}
+                >
+                  {pwdMsg.text}
+                </div>
+              )}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Mật khẩu hiện tại
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={pwdForm.currentPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Mật khẩu mới (tối thiểu 6 ký tự)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.newPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nhập lại mật khẩu mới
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={pwdForm.confirmPassword}
+                  onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setShowPwdModal(false)}
+                  className="btn-secondary"
+                >
+                  Đóng
+                </button>
+                <button type="submit" disabled={pwdSaving} className="btn-primary">
+                  {pwdSaving ? 'Đang lưu...' : 'Cập nhật mật khẩu'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

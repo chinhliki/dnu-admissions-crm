@@ -16,7 +16,7 @@ import { StatusDot, InterestTag } from '../components/StatusBadge';
 
 export default function ApplicantsPage() {
   const { user } = useAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
@@ -24,16 +24,38 @@ export default function ApplicantsPage() {
   const [consultants, setConsultants] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const [searchInput, setSearchInput] = useState('');
   const [filters, setFilters] = useState({
     q: '',
-    status: '',
+    status: searchParams.get('status') || '',
     majorId: '',
     assignedToId: '',
+    unassigned: searchParams.get('unassigned') || '',
     source: '',
     interestLevel: '',
     overdueFollowUp: searchParams.get('overdueFollowUp') || '',
+    sort: 'newest',
     page: 1,
   });
+
+  // Sync URL query param changes (e.g. from Dashboard links)
+  useEffect(() => {
+    const overdue = searchParams.get('overdueFollowUp') || '';
+    const st = searchParams.get('status') || '';
+    const un = searchParams.get('unassigned') || '';
+    setFilters((f) => {
+      if (f.overdueFollowUp === overdue && f.status === st && f.unassigned === un) return f;
+      return { ...f, overdueFollowUp: overdue, status: st, unassigned: un, page: 1 };
+    });
+  }, [searchParams]);
+
+  // Debounce search input 300ms
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((f) => (f.q === searchInput ? f : { ...f, q: searchInput, page: 1 }));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
   // Create Modal state
   const [showCreate, setShowCreate] = useState(false);
@@ -98,21 +120,51 @@ export default function ApplicantsPage() {
   }, [fetchApplicants]);
 
   const hasActiveFilters = Boolean(
-    filters.q || filters.status || filters.majorId || filters.assignedToId || filters.interestLevel || filters.overdueFollowUp
+    filters.q ||
+      filters.status ||
+      filters.majorId ||
+      filters.assignedToId ||
+      filters.unassigned ||
+      filters.source ||
+      filters.interestLevel ||
+      filters.overdueFollowUp
   );
 
   const resetFilters = () => {
+    setSearchInput('');
+    setSearchParams({});
     setFilters({
       q: '',
       status: '',
       majorId: '',
       assignedToId: '',
+      unassigned: '',
       source: '',
       interestLevel: '',
       overdueFollowUp: '',
+      sort: 'newest',
       page: 1,
     });
   };
+
+  const applyQuickView = (preset) => {
+    setSearchParams({});
+    if (preset === 'all') {
+      setFilters((f) => ({ ...f, status: '', overdueFollowUp: '', unassigned: '', page: 1 }));
+    } else if (preset === 'overdue') {
+      setFilters((f) => ({ ...f, status: '', overdueFollowUp: 'true', unassigned: '', sort: 'followUp', page: 1 }));
+    } else if (preset === 'unassigned') {
+      setFilters((f) => ({ ...f, status: '', overdueFollowUp: '', unassigned: 'true', assignedToId: '', page: 1 }));
+    } else {
+      setFilters((f) => ({ ...f, status: preset, overdueFollowUp: '', unassigned: '', page: 1 }));
+    }
+  };
+
+  const activePreset = filters.overdueFollowUp
+    ? 'overdue'
+    : filters.unassigned
+    ? 'unassigned'
+    : filters.status || 'all';
 
   const handleCreate = async (e, allowDuplicate = false) => {
     if (e) e.preventDefault();
@@ -181,6 +233,10 @@ export default function ApplicantsPage() {
   const handleExport = async () => {
     const params = { ...filters };
     delete params.page;
+    delete params.sort;
+    Object.keys(params).forEach((k) => {
+      if (!params[k]) delete params[k];
+    });
     const res = await api.get('/applicants/excel/export', { params, responseType: 'blob' });
     const url = window.URL.createObjectURL(new Blob([res.data]));
     const a = document.createElement('a');
@@ -192,6 +248,17 @@ export default function ApplicantsPage() {
 
   const canCreate = ['ADMIN', 'MANAGER', 'CONSULTANT'].includes(user?.role);
   const canExport = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
+  const canSeeAll = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
+
+  const quickTabs = [
+    { key: 'all', label: 'Tất cả' },
+    { key: 'NEW', label: 'Mới tiếp nhận' },
+    { key: 'CONTACTING', label: 'Đang tư vấn' },
+    { key: 'DOCS_SUBMITTED', label: 'Đã nộp hồ sơ' },
+    { key: 'NEEDS_SUPPLEMENT', label: 'Cần bổ sung' },
+    { key: 'overdue', label: 'Quá hạn hẹn' },
+    ...(canSeeAll ? [{ key: 'unassigned', label: 'Chưa phân công' }] : []),
+  ];
 
   return (
     <div className="space-y-4">
@@ -241,16 +308,34 @@ export default function ApplicantsPage() {
         </div>
       </div>
 
-      {/* Unified Filter + Data Table Panel */}
+      {/* Unified Quick Tabs + Filter + Data Table Panel */}
       <div className="panel overflow-hidden">
+        {/* Quick Filter Tabs */}
+        <div className="flex items-center gap-1 px-3 border-b border-slate-200 bg-[#fafbfc] overflow-x-auto">
+          {quickTabs.map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => applyQuickView(t.key)}
+              className={`px-3 py-2.5 text-[12.5px] font-medium border-b-2 -mb-px whitespace-nowrap transition ${
+                activePreset === t.key
+                  ? 'border-dnu-navy text-dnu-navy'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         {/* Toolbar Filters */}
-        <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center gap-2.5 bg-white">
-          <div className="relative flex-1 min-w-[220px] max-w-sm">
+        <div className="p-3.5 border-b border-slate-200 flex flex-wrap items-center gap-2 bg-white">
+          <div className="relative flex-1 min-w-[210px] max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              value={filters.q}
-              onChange={(e) => setFilters((f) => ({ ...f, q: e.target.value, page: 1 }))}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Tìm mã HS, họ tên, SĐT, CCCD..."
               className="w-full pl-9 pr-3 py-1.5 border border-slate-300 rounded-md text-[13px] focus:outline-none focus:border-dnu-navy focus:ring-2 focus:ring-dnu-navy/15"
             />
@@ -272,7 +357,7 @@ export default function ApplicantsPage() {
           <select
             value={filters.majorId}
             onChange={(e) => setFilters((f) => ({ ...f, majorId: e.target.value, page: 1 }))}
-            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 max-w-[200px] focus:outline-none focus:border-dnu-navy"
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 max-w-[185px] focus:outline-none focus:border-dnu-navy"
           >
             <option value="">Tất cả ngành học</option>
             {majors.map((m) => (
@@ -282,10 +367,25 @@ export default function ApplicantsPage() {
             ))}
           </select>
 
-          {['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role) ? (
+          <select
+            value={filters.source}
+            onChange={(e) => setFilters((f) => ({ ...f, source: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+          >
+            <option value="">Tất cả nguồn</option>
+            {SOURCES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          {canSeeAll ? (
             <select
               value={filters.assignedToId}
-              onChange={(e) => setFilters((f) => ({ ...f, assignedToId: e.target.value, page: 1 }))}
+              onChange={(e) =>
+                setFilters((f) => ({ ...f, assignedToId: e.target.value, unassigned: '', page: 1 }))
+              }
               className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
             >
               <option value="">Tất cả cán bộ</option>
@@ -308,17 +408,17 @@ export default function ApplicantsPage() {
             </select>
           )}
 
-          <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-300 rounded-md text-[12.5px] text-slate-700 cursor-pointer select-none hover:bg-slate-50">
-            <input
-              type="checkbox"
-              checked={filters.overdueFollowUp === 'true'}
-              onChange={(e) =>
-                setFilters((f) => ({ ...f, overdueFollowUp: e.target.checked ? 'true' : '', page: 1 }))
-              }
-              className="rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
-            />
-            <span>Quá hạn hẹn</span>
-          </label>
+          <select
+            value={filters.sort}
+            onChange={(e) => setFilters((f) => ({ ...f, sort: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 ml-auto focus:outline-none focus:border-dnu-navy"
+            title="Sắp xếp danh sách"
+          >
+            <option value="newest">Mới nhất</option>
+            <option value="followUp">Hẹn gọi gần nhất</option>
+            <option value="name">Tên A – Z</option>
+            <option value="oldest">Cũ nhất</option>
+          </select>
 
           {hasActiveFilters && (
             <button
@@ -381,9 +481,7 @@ export default function ApplicantsPage() {
 
                       <td className="py-2.5 px-3 tabular-nums">
                         <div className="text-slate-800 font-medium">{a.phone}</div>
-                        <div className="text-[11.5px] text-slate-400">
-                          {a.cccd || 'Chưa có CCCD'}
-                        </div>
+                        <div className="text-[11.5px] text-slate-400">{a.cccd || 'Chưa có CCCD'}</div>
                       </td>
 
                       <td className="py-2.5 px-3">

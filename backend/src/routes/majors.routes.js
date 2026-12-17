@@ -75,6 +75,12 @@ router.put('/:id', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
 // DELETE /api/majors/:id
 router.delete('/:id', authorize('ADMIN'), async (req, res, next) => {
   try {
+    const linked = await prisma.applicant.count({ where: { majorId: req.params.id } });
+    if (linked > 0) {
+      return res.status(400).json({
+        message: `Không thể xóa ngành học đang có ${linked} hồ sơ thí sinh liên kết.`,
+      });
+    }
     await prisma.major.delete({ where: { id: req.params.id } });
     res.json({ message: 'Đã xóa ngành học.' });
   } catch (err) {

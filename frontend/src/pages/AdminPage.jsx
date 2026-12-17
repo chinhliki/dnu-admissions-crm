@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Plus, X, Pencil } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ROLE_META } from '../utils/labels';
@@ -9,7 +9,7 @@ export default function AdminPage() {
   const [tab, setTab] = useState('users');
   const [users, setUsers] = useState([]);
   const [majors, setMajors] = useState([]);
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState({ type: '', text: '' });
   const [showModal, setShowModal] = useState(false);
 
   const [newUser, setNewUser] = useState({
@@ -20,6 +20,10 @@ export default function AdminPage() {
     role: 'CONSULTANT',
   });
   const [newMajor, setNewMajor] = useState({ code: '', name: '', faculty: '', quota: 200 });
+
+  // Edit modals
+  const [editingUser, setEditingUser] = useState(null);
+  const [editingMajor, setEditingMajor] = useState(null);
 
   const loadAll = async () => {
     const [uRes, mRes] = await Promise.all([api.get('/users'), api.get('/majors')]);
@@ -33,15 +37,37 @@ export default function AdminPage() {
 
   const handleCreateUser = async (e) => {
     e.preventDefault();
-    setMsg('');
+    setMsg({ type: '', text: '' });
     try {
       await api.post('/users', newUser);
       setNewUser({ fullName: '', email: '', password: 'Password@123', phone: '', role: 'CONSULTANT' });
       setShowModal(false);
-      setMsg('Đã thêm tài khoản cán bộ mới.');
+      setMsg({ type: 'success', text: 'Đã thêm tài khoản cán bộ mới.' });
       loadAll();
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Không thể tạo tài khoản.');
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Không thể tạo tài khoản.' });
+    }
+  };
+
+  const handleSaveEditUser = async (e) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setMsg({ type: '', text: '' });
+    try {
+      const payload = {
+        fullName: editingUser.fullName,
+        phone: editingUser.phone,
+        role: editingUser.role,
+      };
+      if (editingUser.newPassword && editingUser.newPassword.trim()) {
+        payload.newPassword = editingUser.newPassword.trim();
+      }
+      await api.put(`/users/${editingUser.id}`, payload);
+      setEditingUser(null);
+      setMsg({ type: 'success', text: 'Đã cập nhật tài khoản cán bộ.' });
+      loadAll();
+    } catch (err) {
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Không thể cập nhật tài khoản.' });
     }
   };
 
@@ -57,15 +83,34 @@ export default function AdminPage() {
 
   const handleCreateMajor = async (e) => {
     e.preventDefault();
-    setMsg('');
+    setMsg({ type: '', text: '' });
     try {
       await api.post('/majors', newMajor);
       setNewMajor({ code: '', name: '', faculty: '', quota: 200 });
       setShowModal(false);
-      setMsg('Đã thêm ngành đào tạo mới.');
+      setMsg({ type: 'success', text: 'Đã thêm ngành đào tạo mới.' });
       loadAll();
     } catch (err) {
-      setMsg(err.response?.data?.message || 'Không thể thêm ngành học.');
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Không thể thêm ngành học.' });
+    }
+  };
+
+  const handleSaveEditMajor = async (e) => {
+    e.preventDefault();
+    if (!editingMajor) return;
+    setMsg({ type: '', text: '' });
+    try {
+      await api.put(`/majors/${editingMajor.id}`, {
+        code: editingMajor.code,
+        name: editingMajor.name,
+        faculty: editingMajor.faculty,
+        quota: editingMajor.quota,
+      });
+      setEditingMajor(null);
+      setMsg({ type: 'success', text: 'Đã cập nhật thông tin ngành học.' });
+      loadAll();
+    } catch (err) {
+      setMsg({ type: 'error', text: err.response?.data?.message || 'Không thể cập nhật ngành học.' });
     }
   };
 
@@ -84,9 +129,15 @@ export default function AdminPage() {
         )}
       </div>
 
-      {msg && (
-        <div className="px-4 py-2.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[13px]">
-          {msg}
+      {msg.text && (
+        <div
+          className={`px-4 py-2.5 rounded-md text-[13px] border ${
+            msg.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-700'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
+          {msg.text}
         </div>
       )}
 
@@ -139,7 +190,10 @@ export default function AdminPage() {
                   <tr key={u.id} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-4">
                       <div className="font-medium text-slate-900">{u.fullName}</div>
-                      <div className="text-xs text-slate-400">{u.email}</div>
+                      <div className="text-xs text-slate-400">
+                        {u.email}
+                        {u.phone ? ` · ${u.phone}` : ''}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3">
                       {isAdmin ? (
@@ -172,7 +226,22 @@ export default function AdminPage() {
                       </span>
                     </td>
                     {isAdmin && (
-                      <td className="py-2.5 px-4 text-right">
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          onClick={() =>
+                            setEditingUser({
+                              id: u.id,
+                              fullName: u.fullName,
+                              email: u.email,
+                              phone: u.phone || '',
+                              role: u.role,
+                              newPassword: '',
+                            })
+                          }
+                          className="text-xs font-medium text-slate-600 hover:text-dnu-navy px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
+                        >
+                          Sửa / Đổi MK
+                        </button>
                         <button
                           onClick={() => handleToggleUser(u)}
                           className="text-xs font-medium text-slate-600 hover:text-dnu-navy px-2.5 py-1 rounded border border-slate-200 hover:bg-slate-50"
@@ -198,7 +267,8 @@ export default function AdminPage() {
                   <th className="py-2.5 px-3 text-left">Tên ngành</th>
                   <th className="py-2.5 px-3 text-left">Khoa quản lý</th>
                   <th className="py-2.5 px-3 text-right">Chỉ tiêu</th>
-                  <th className="py-2.5 px-4 text-right">Hồ sơ đăng ký</th>
+                  <th className="py-2.5 px-3 text-right">Hồ sơ đăng ký</th>
+                  <th className="py-2.5 px-4 text-right w-20">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 tabular-nums">
@@ -208,8 +278,25 @@ export default function AdminPage() {
                     <td className="py-2.5 px-3 font-medium text-slate-900">{m.name}</td>
                     <td className="py-2.5 px-3 text-slate-600">{m.faculty}</td>
                     <td className="py-2.5 px-3 text-right text-slate-700">{m.quota}</td>
-                    <td className="py-2.5 px-4 text-right font-medium text-slate-900">
+                    <td className="py-2.5 px-3 text-right font-medium text-slate-900">
                       {m.applicantCount}
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        onClick={() =>
+                          setEditingMajor({
+                            id: m.id,
+                            code: m.code,
+                            name: m.name,
+                            faculty: m.faculty,
+                            quota: m.quota,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-dnu-navy"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Sửa
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -300,6 +387,82 @@ export default function AdminPage() {
         </div>
       )}
 
+      {/* Edit User / Reset Password Modal */}
+      {editingUser && isAdmin && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Cập nhật tài khoản</h2>
+              <button
+                onClick={() => setEditingUser(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditUser} className="p-5 space-y-3.5">
+              <div className="text-xs text-slate-500">
+                Email: <span className="font-mono text-slate-700">{editingUser.email}</span>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Họ và tên *</label>
+                <input
+                  required
+                  value={editingUser.fullName}
+                  onChange={(e) => setEditingUser({ ...editingUser, fullName: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Số điện thoại</label>
+                  <input
+                    value={editingUser.phone}
+                    onChange={(e) => setEditingUser({ ...editingUser, phone: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Vai trò</label>
+                  <select
+                    value={editingUser.role}
+                    onChange={(e) => setEditingUser({ ...editingUser, role: e.target.value })}
+                    className="input-base"
+                  >
+                    {Object.entries(ROLE_META).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Đặt lại mật khẩu mới (để trống nếu giữ nguyên)
+                </label>
+                <input
+                  type="password"
+                  minLength={6}
+                  value={editingUser.newPassword}
+                  onChange={(e) => setEditingUser({ ...editingUser, newPassword: e.target.value })}
+                  placeholder="Tối thiểu 6 ký tự..."
+                  className="input-base"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setEditingUser(null)} className="btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" className="btn-primary">
+                  Lưu thay đổi
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* Add Major Modal */}
       {showModal && tab === 'majors' && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
@@ -361,6 +524,71 @@ export default function AdminPage() {
                 </button>
                 <button type="submit" className="btn-primary">
                   Lưu ngành học
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Major Modal */}
+      {editingMajor && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg w-full max-w-md shadow-lg overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="font-semibold text-[15px] text-slate-900">Chỉnh sửa ngành đào tạo</h2>
+              <button
+                onClick={() => setEditingMajor(null)}
+                className="p-1 rounded hover:bg-slate-100 text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditMajor} className="p-5 space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Mã ngành *</label>
+                  <input
+                    required
+                    value={editingMajor.code}
+                    onChange={(e) => setEditingMajor({ ...editingMajor, code: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Chỉ tiêu</label>
+                  <input
+                    type="number"
+                    value={editingMajor.quota}
+                    onChange={(e) => setEditingMajor({ ...editingMajor, quota: e.target.value })}
+                    className="input-base"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Tên ngành *</label>
+                <input
+                  required
+                  value={editingMajor.name}
+                  onChange={(e) => setEditingMajor({ ...editingMajor, name: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Khoa quản lý *</label>
+                <input
+                  required
+                  value={editingMajor.faculty}
+                  onChange={(e) => setEditingMajor({ ...editingMajor, faculty: e.target.value })}
+                  className="input-base"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
+                <button type="button" onClick={() => setEditingMajor(null)} className="btn-secondary">
+                  Hủy
+                </button>
+                <button type="submit" className="btn-primary">
+                  Lưu thay đổi
                 </button>
               </div>
             </form>

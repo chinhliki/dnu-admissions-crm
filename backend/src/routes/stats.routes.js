@@ -7,6 +7,40 @@ const { STATUS_LABELS } = require('../utils/constants');
 const router = express.Router();
 router.use(authenticate);
 
+// GET /api/stats/badges - Đếm nhanh số đầu việc cần xử lý hiển thị trên thanh điều hướng
+router.get('/badges', async (req, res, next) => {
+  try {
+    const scopeWhere = { isMerged: false };
+    if (req.user.role === 'CONSULTANT') {
+      scopeWhere.assignedToId = req.user.id;
+    }
+
+    const [unassignedCount, overdueFollowUpCount, duplicateClusters] = await Promise.all([
+      req.user.role === 'CONSULTANT'
+        ? Promise.resolve(0)
+        : prisma.applicant.count({ where: { isMerged: false, assignedToId: null } }),
+      prisma.applicant.count({
+        where: {
+          ...scopeWhere,
+          nextFollowUpAt: { lte: new Date() },
+          status: { notIn: ['ENROLLED', 'CLOSED'] },
+        },
+      }),
+      ['ADMIN', 'MANAGER', 'REVIEWER'].includes(req.user.role)
+        ? findDuplicateClusters()
+        : Promise.resolve([]),
+    ]);
+
+    res.json({
+      unassignedCount,
+      overdueFollowUpCount,
+      duplicateGroupCount: duplicateClusters.length,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // GET /api/stats/overview
 router.get('/overview', async (req, res, next) => {
   try {
@@ -26,6 +60,7 @@ router.get('/overview', async (req, res, next) => {
       majors,
       consultants,
       duplicateClusters,
+      upcomingFollowUps,
     ] = await Promise.all([
       prisma.applicant.count({ where: scopeWhere }),
       prisma.applicant.count({ where: { ...scopeWhere, assignedToId: null } }),
@@ -70,10 +105,32 @@ router.get('/overview', async (req, res, next) => {
             orderBy: { fullName: 'asc' },
           }),
       req.user.role === 'CONSULTANT' ? Promise.resolve([]) : findDuplicateClusters(),
+      prisma.applicant.findMany({
+        where: {
+          ...scopeWhere,
+          nextFollowUpAt: { not: null },
+          status: { notIn: ['ENROLLED', 'CLOSED'] },
+        },
+        orderBy: { nextFollowUpAt: 'asc' },
+        take: 6,
+        select: {
+          id: true,
+          code: true,
+          fullName: true,
+          phone: true,
+          status: true,
+          interestLevel: true,
+          nextFollowUpAt: true,
+          major: { select: { name: true } },
+          assignedTo: { select: { fullName: true } },
+        },
+      }),
     ]);
 
     const statusCounts = {};
-    byStatusRaw.forEach((r) => { statusCounts[r.status] = r._count._all; });
+    byStatusRaw.forEach((r) => {
+      statusCounts[r.status] = r._count._all;
+    });
 
     const statusOrder = [
       'NEW',
@@ -128,6 +185,16 @@ router.get('/overview', async (req, res, next) => {
       };
     });
 
+    const contactedTotal = totalApplicants - (statusCounts.NEW || 0);
+    const submittedTotal =
+      (statusCounts.DOCS_SUBMITTED || 0) +
+      (statusCounts.NEEDS_SUPPLEMENT || 0) +
+      (statusCounts.APPROVED || 0) +
+      (statusCounts.ENROLLED || 0);
+    const approvedOrEnrolledTotal = (statusCounts.APPROVED || 0) + (statusCounts.ENROLLED || 0);
+
+    const pct = (part) => (totalApplicants > 0 ? Math.round((part / totalApplicants) * 100) : 0);
+
     res.json({
       kpi: {
         totalApplicants,
@@ -139,6 +206,13 @@ router.get('/overview', async (req, res, next) => {
         enrolledCount: statusCounts.ENROLLED || 0,
         needsSupplementCount: statusCounts.NEEDS_SUPPLEMENT || 0,
       },
+      funnel: [
+        { key: 'total', label: 'Tiếp nhận', count: totalApplicants, rate: totalApplicants > 0 ? 100 : 0 },
+        { key: 'contacted', label: 'Đã liên hệ', count: contactedTotal, rate: pct(contactedTotal) },
+        { key: 'submitted', label: 'Đã nộp hồ sơ', count: submittedTotal, rate: pct(submittedTotal) },
+        { key: 'approved', label: 'Đã duyệt / Nhập học', count: approvedOrEnrolledTotal, rate: pct(approvedOrEnrolledTotal) },
+      ],
+      upcomingFollowUps,
       byStatus,
       byMajor,
       bySource,

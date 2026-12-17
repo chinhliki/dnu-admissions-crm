@@ -34,6 +34,15 @@ app.use(
 app.use(express.json({ limit: '2mb' }));
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 
+// Trang gốc API để kiểm tra nhanh trên trình duyệt
+app.get('/', (req, res) => {
+  res.json({
+    service: 'DNU Admissions CRM API',
+    status: 'running',
+    health: '/api/health',
+  });
+});
+
 // Health check cho Render / giám sát triển khai
 app.get('/api/health', async (req, res) => {
   try {

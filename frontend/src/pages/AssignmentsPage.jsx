@@ -1,47 +1,59 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Shuffle } from 'lucide-react';
 import api from '../services/api';
 import { StatusDot } from '../components/StatusBadge';
 
 export default function AssignmentsPage() {
+  const [tab, setTab] = useState('unassigned');
   const [consultants, setConsultants] = useState([]);
   const [unassigned, setUnassigned] = useState([]);
+  const [assignedList, setAssignedList] = useState([]);
+  const [filterConsultant, setFilterConsultant] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [targetConsultant, setTargetConsultant] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, aRes] = await Promise.all([
+      const assignedParams = filterConsultant
+        ? { assignedToId: filterConsultant, limit: 100 }
+        : { assignedOnly: 'true', limit: 100 };
+
+      const [uRes, unRes, asRes] = await Promise.all([
         api.get('/users?role=CONSULTANT&activeOnly=true'),
         api.get('/applicants?unassigned=true&limit=100'),
+        api.get('/applicants', { params: assignedParams }),
       ]);
-      setConsultants(uRes.data.data || []);
-      setUnassigned(aRes.data.data || []);
+      const cList = uRes.data.data || [];
+      setConsultants(cList);
+      setUnassigned(unRes.data.data || []);
+      setAssignedList(asRes.data.data || []);
       setSelectedIds([]);
-      if (uRes.data.data?.length && !targetConsultant) {
-        setTargetConsultant(uRes.data.data[0].id);
+      if (cList.length && !targetConsultant) {
+        setTargetConsultant(cList[0].id);
       }
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterConsultant, targetConsultant]);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
+
+  const currentList = tab === 'unassigned' ? unassigned : assignedList;
 
   const toggleSelect = (id) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
   const toggleAll = () => {
-    if (selectedIds.length === unassigned.length) setSelectedIds([]);
-    else setSelectedIds(unassigned.map((a) => a.id));
+    if (selectedIds.length === currentList.length) setSelectedIds([]);
+    else setSelectedIds(currentList.map((a) => a.id));
   };
 
   const handleAutoAssign = async () => {
@@ -50,7 +62,7 @@ export default function AssignmentsPage() {
     try {
       const res = await api.post('/applicants/assign', {
         mode: 'auto',
-        applicantIds: selectedIds,
+        applicantIds: tab === 'unassigned' ? selectedIds : [],
       });
       setMsg(res.data.message);
       loadData();
@@ -98,7 +110,11 @@ export default function AssignmentsPage() {
           className="btn-primary text-[13px] self-start sm:self-auto"
         >
           <Shuffle className="w-3.5 h-3.5" />
-          Chia đều tự động ({selectedIds.length > 0 ? `${selectedIds.length} đã chọn` : `tất cả ${unassigned.length}`})
+          Chia đều tự động (
+          {tab === 'unassigned' && selectedIds.length > 0
+            ? `${selectedIds.length} đã chọn`
+            : `tất cả ${unassigned.length}`}
+          )
         </button>
       </div>
 
@@ -139,13 +155,69 @@ export default function AssignmentsPage() {
         </div>
       </div>
 
-      {/* Unassigned Pool Table */}
+      {/* Main Assignment / Reassignment Table Panel */}
       <div className="panel overflow-hidden">
-        <div className="px-4 py-3 bg-[#f9fafb] border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="text-[13px] font-semibold text-slate-800">
-            Hồ sơ chưa có người phụ trách ({unassigned.length})
+        <div className="flex items-center justify-between flex-wrap gap-2 px-2 bg-[#fafbfc] border-b border-slate-200">
+          <div className="flex">
+            <button
+              onClick={() => {
+                setTab('unassigned');
+                setSelectedIds([]);
+              }}
+              className={`px-4 py-3 text-[13px] font-medium border-b-2 -mb-px transition ${
+                tab === 'unassigned'
+                  ? 'border-dnu-navy text-dnu-navy'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Chưa phân công ({unassigned.length})
+            </button>
+            <button
+              onClick={() => {
+                setTab('reassign');
+                setSelectedIds([]);
+              }}
+              className={`px-4 py-3 text-[13px] font-medium border-b-2 -mb-px transition ${
+                tab === 'reassign'
+                  ? 'border-dnu-navy text-dnu-navy'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              Điều chuyển phân công ({assignedList.length})
+            </button>
           </div>
+        </div>
+
+        {/* Action Toolbar */}
+        <div className="px-4 py-3 bg-white border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
+            {tab === 'reassign' ? (
+              <>
+                <span className="text-xs text-slate-500">Lọc theo cán bộ đang giữ:</span>
+                <select
+                  value={filterConsultant}
+                  onChange={(e) => setFilterConsultant(e.target.value)}
+                  className="px-2.5 py-1.5 border border-slate-300 rounded-md text-xs bg-white text-slate-700"
+                >
+                  <option value="">Tất cả cán bộ</option>
+                  {consultants.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName} ({c.assignedCount} HS)
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : (
+              <span className="text-xs text-slate-500">
+                Chọn hồ sơ bên dưới để giao thủ công hoặc bấm Chia đều tự động.
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500 hidden sm:inline">
+              {tab === 'reassign' ? 'Chuyển sang:' : 'Giao cho:'}
+            </span>
             <select
               value={targetConsultant}
               onChange={(e) => setTargetConsultant(e.target.value)}
@@ -162,19 +234,19 @@ export default function AssignmentsPage() {
               disabled={submitting || selectedIds.length === 0}
               className="btn-secondary text-xs py-1.5 px-3"
             >
-              Giao cho cán bộ này ({selectedIds.length})
+              {tab === 'reassign' ? 'Chuyển phụ trách' : 'Giao hồ sơ'} ({selectedIds.length})
             </button>
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]">
-            <thead className="bg-white border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
+            <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
               <tr>
                 <th className="py-2.5 px-4 w-10 text-left">
                   <input
                     type="checkbox"
-                    checked={unassigned.length > 0 && selectedIds.length === unassigned.length}
+                    checked={currentList.length > 0 && selectedIds.length === currentList.length}
                     onChange={toggleAll}
                     className="rounded border-slate-300 text-dnu-navy"
                   />
@@ -182,7 +254,11 @@ export default function AssignmentsPage() {
                 <th className="py-2.5 px-3 text-left">Thí sinh / Mã HS</th>
                 <th className="py-2.5 px-3 text-left">Liên hệ / Tỉnh thành</th>
                 <th className="py-2.5 px-3 text-left">Ngành đăng ký</th>
-                <th className="py-2.5 px-3 text-left">Nguồn</th>
+                {tab === 'reassign' ? (
+                  <th className="py-2.5 px-3 text-left">Đang phụ trách</th>
+                ) : (
+                  <th className="py-2.5 px-3 text-left">Nguồn</th>
+                )}
                 <th className="py-2.5 px-4 text-left">Trạng thái</th>
               </tr>
             </thead>
@@ -193,14 +269,16 @@ export default function AssignmentsPage() {
                     Đang tải dữ liệu...
                   </td>
                 </tr>
-              ) : unassigned.length === 0 ? (
+              ) : currentList.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-slate-500">
-                    Hiện không còn hồ sơ nào chờ phân công.
+                    {tab === 'unassigned'
+                      ? 'Hiện không còn hồ sơ nào chờ phân công.'
+                      : 'Không có hồ sơ nào phù hợp.'}
                   </td>
                 </tr>
               ) : (
-                unassigned.map((a) => (
+                currentList.map((a) => (
                   <tr key={a.id} className="hover:bg-slate-50/70">
                     <td className="py-2.5 px-4">
                       <input
@@ -224,7 +302,13 @@ export default function AssignmentsPage() {
                       <div className="text-[11.5px] text-slate-400">{a.province || '—'}</div>
                     </td>
                     <td className="py-2.5 px-3 text-slate-700">{a.major?.name || '—'}</td>
-                    <td className="py-2.5 px-3 text-xs text-slate-500">{a.source}</td>
+                    {tab === 'reassign' ? (
+                      <td className="py-2.5 px-3 text-xs font-medium text-slate-700">
+                        {a.assignedTo?.fullName || '—'}
+                      </td>
+                    ) : (
+                      <td className="py-2.5 px-3 text-xs text-slate-500">{a.source}</td>
+                    )}
                     <td className="py-2.5 px-4">
                       <StatusDot status={a.status} />
                     </td>

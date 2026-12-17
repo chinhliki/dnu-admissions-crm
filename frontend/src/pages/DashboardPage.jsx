@@ -11,10 +11,11 @@ import {
   Legend,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, ChevronRight } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STATUS_META } from '../utils/labels';
+import { STATUS_META, formatDate } from '../utils/labels';
+import { StatusDot } from '../components/StatusBadge';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
 
@@ -65,7 +66,15 @@ export default function DashboardPage() {
     );
   }
 
-  const { kpi, byStatus, byMajor, bySource, consultantPerformance } = stats;
+  const {
+    kpi,
+    funnel = [],
+    upcomingFollowUps = [],
+    byStatus,
+    byMajor,
+    bySource,
+    consultantPerformance,
+  } = stats;
   const totalSource = bySource.reduce((sum, s) => sum + s.count, 0) || 1;
   const canExport = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
 
@@ -102,6 +111,8 @@ export default function DashboardPage() {
     ],
   };
 
+  const now = new Date();
+
   return (
     <div className="space-y-5">
       {/* Compact Page Header */}
@@ -118,11 +129,7 @@ export default function DashboardPage() {
             Làm mới
           </button>
           {canExport && (
-            <button
-              onClick={handleExport}
-              disabled={exporting}
-              className="btn-secondary text-[13px]"
-            >
+            <button onClick={handleExport} disabled={exporting} className="btn-secondary text-[13px]">
               <Download className="w-3.5 h-3.5 text-slate-500" />
               {exporting ? 'Đang xuất...' : 'Xuất Excel'}
             </button>
@@ -196,6 +203,123 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Actionable Follow-up Queue + Conversion Funnel */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-7 panel overflow-hidden">
+          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-800">Lịch hẹn chăm sóc gần nhất</h2>
+            <Link
+              to="/applicants?overdueFollowUp=true"
+              className="text-xs font-medium text-dnu-navy hover:underline"
+            >
+              Xem tất cả →
+            </Link>
+          </div>
+          {upcomingFollowUps.length === 0 ? (
+            <div className="p-8 text-center text-[13px] text-slate-400">
+              Chưa có lịch hẹn gọi lại nào đang mở.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
+                  <tr>
+                    <th className="py-2 px-4 text-left">Thí sinh</th>
+                    <th className="py-2 px-3 text-left">Điện thoại</th>
+                    <th className="py-2 px-3 text-left">Trạng thái</th>
+                    <th className="py-2 px-3 text-left">Ngày hẹn</th>
+                    <th className="py-2 px-4 text-right w-14" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {upcomingFollowUps.map((item) => {
+                    const isOverdue = new Date(item.nextFollowUpAt) <= now;
+                    return (
+                      <tr key={item.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-4">
+                          <Link
+                            to={`/applicants/${item.id}`}
+                            className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
+                          >
+                            {item.fullName}
+                          </Link>
+                          <div className="text-[11.5px] text-slate-400">
+                            {item.major?.name || item.code}
+                            {user?.role !== 'CONSULTANT' && item.assignedTo?.fullName
+                              ? ` · ${item.assignedTo.fullName}`
+                              : ''}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 tabular-nums text-slate-700 font-medium">
+                          {item.phone}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <StatusDot status={item.status} />
+                        </td>
+                        <td className="py-2.5 px-3 tabular-nums">
+                          <span
+                            className={`text-xs ${
+                              isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-600'
+                            }`}
+                          >
+                            {formatDate(item.nextFollowUpAt)}
+                            {isOverdue ? ' (quá hạn)' : ''}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <Link
+                            to={`/applicants/${item.id}`}
+                            className="inline-flex items-center text-xs font-medium text-dnu-navy hover:underline"
+                          >
+                            Gọi <ChevronRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Conversion Funnel */}
+        <div className="lg:col-span-5 panel p-5 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-slate-800">Tiến độ chuyển đổi hồ sơ</h2>
+              <span className="text-xs text-slate-400">Tỷ lệ tích lũy</span>
+            </div>
+            <div className="space-y-4">
+              {funnel.map((step, idx) => (
+                <div key={step.key}>
+                  <div className="flex items-baseline justify-between text-[13px] mb-1.5">
+                    <span className="font-medium text-slate-700">
+                      {idx + 1}. {step.label}
+                    </span>
+                    <span className="tabular-nums">
+                      <strong className="text-slate-900 font-semibold">{step.count}</strong>
+                      <span className="text-xs text-slate-400 ml-1.5">({step.rate}%)</span>
+                    </span>
+                  </div>
+                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        idx === 3 ? 'bg-emerald-600' : 'bg-dnu-navy'
+                      }`}
+                      style={{ width: `${Math.max(step.count > 0 ? 4 : 0, step.rate)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div className="mt-5 pt-3 border-t border-slate-100 text-[11.5px] text-slate-400">
+            Tính trên toàn bộ {kpi.totalApplicants} hồ sơ đang quản lý (không bao gồm hồ sơ đã gộp lưu trữ).
+          </div>
+        </div>
+      </div>
+
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 panel p-5">
@@ -203,7 +327,7 @@ export default function DashboardPage() {
             <h2 className="text-sm font-semibold text-slate-800">Hồ sơ theo trạng thái</h2>
             <span className="text-xs text-slate-400">Đơn vị: hồ sơ</span>
           </div>
-          <div className="h-[260px]">
+          <div className="h-[250px]">
             <Bar
               data={statusChartData}
               options={{
@@ -243,7 +367,7 @@ export default function DashboardPage() {
             <span className="text-xs text-slate-400">{kpi.totalApplicants} hồ sơ</span>
           </div>
           <div className="flex-1 flex flex-col sm:flex-row items-center gap-5">
-            <div className="w-[170px] h-[170px] shrink-0">
+            <div className="w-[165px] h-[165px] shrink-0">
               <Doughnut
                 data={sourceChartData}
                 options={{
