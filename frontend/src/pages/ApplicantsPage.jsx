@@ -488,6 +488,7 @@ export default function ApplicantsPage() {
                         <div className="text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
                         <div className="text-[11.5px] text-slate-400">
                           {a.source} · {a.careLogCount} lượt CS
+                          {a.documentCount > 0 ? ` · ${a.documentCount} ảnh HS` : ''}
                         </div>
                       </td>
 

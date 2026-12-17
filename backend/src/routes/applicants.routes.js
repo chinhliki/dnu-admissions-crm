@@ -24,7 +24,27 @@ const {
 const router = express.Router();
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // Giới hạn 5MB
+  limits: { fileSize: 5 * 1024 * 1024 }, // Giới hạn 5MB cho file Excel
+});
+
+const ALLOWED_DOC_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const DOC_TYPE_LABELS = {
+  phieuDangKy: 'Phiếu đăng ký thông tin thí sinh',
+  hocBa: 'Bản sao học bạ THPT',
+  cccd: 'Bản sao CCCD (2 mặt)',
+  anhThe: 'Ảnh thẻ cá nhân',
+  giayToKhac: 'Giấy tờ bổ sung khác',
+};
+
+const uploadDocs = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 3 * 1024 * 1024, files: 10 }, // Tối đa 3MB / tệp, tối đa 10 tệp / lượt
+  fileFilter: (req, file, cb) => {
+    if (ALLOWED_DOC_MIMES.has(file.mimetype)) return cb(null, true);
+    const err = new Error('Chỉ hỗ trợ tệp ảnh (JPG, PNG, WebP) hoặc PDF.');
+    err.status = 400;
+    return cb(err);
+  },
 });
 
 router.use(authenticate);
@@ -560,7 +580,7 @@ router.get('/', async (req, res, next) => {
         include: {
           major: { select: { id: true, code: true, name: true } },
           assignedTo: { select: { id: true, fullName: true, email: true } },
-          _count: { select: { careLogs: true } },
+          _count: { select: { careLogs: true, documents: true } },
         },
         orderBy,
         skip,
@@ -572,6 +592,7 @@ router.get('/', async (req, res, next) => {
       data: items.map((a) => ({
         ...a,
         careLogCount: a._count.careLogs,
+        documentCount: a._count.documents,
         _count: undefined,
       })),
       pagination: {
@@ -691,6 +712,19 @@ router.get('/:id', async (req, res, next) => {
         },
         statusHistories: {
           include: { changedBy: { select: { id: true, fullName: true, role: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+        documents: {
+          select: {
+            id: true,
+            docType: true,
+            fileName: true,
+            mimeType: true,
+            fileSize: true,
+            note: true,
+            createdAt: true,
+            uploadedBy: { select: { id: true, fullName: true, role: true } },
+          },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -977,6 +1011,172 @@ router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
     next(err);
   }
 });
+
+// =========================================================================
+// 5. UPLOAD, XEM & XÓA ẢNH HỒ SƠ NỘP XÉT TUYỂN ONLINE
+// =========================================================================
+
+// POST /api/applicants/:id/documents
+router.post(
+  '/:id/documents',
+  authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'),
+  uploadDocs.array('files', 10),
+  async (req, res, next) => {
+    try {
+      const applicant = await prisma.applicant.findUnique({ where: { id: req.params.id } });
+      if (!applicant || applicant.isMerged) {
+        return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
+      }
+      if (req.user.role === 'CONSULTANT' && applicant.assignedToId !== req.user.id) {
+        return res.status(403).json({ message: 'Bạn không có quyền tải ảnh lên hồ sơ của cán bộ khác.' });
+      }
+
+      const files = req.files || [];
+      if (files.length === 0) {
+        return res.status(400).json({ message: 'Vui lòng chọn ít nhất 01 ảnh hoặc tệp PDF hồ sơ.' });
+      }
+
+      const docType = DOC_TYPE_LABELS[req.body?.docType] ? req.body.docType : 'giayToKhac';
+      const note = req.body?.note ? String(req.body.note).trim() : null;
+      const markSubmitted = req.body?.markSubmitted === 'true';
+
+      const createdDocs = await prisma.$transaction(async (tx) => {
+        const saved = [];
+        for (const f of files) {
+          // Chuyển tên file UTF-8 an toàn từ multer (latin1 -> utf8)
+          const safeName = Buffer.from(f.originalname || 'ho_so.jpg', 'latin1').toString('utf8');
+          const doc = await tx.applicantDocument.create({
+            data: {
+              applicantId: applicant.id,
+              docType,
+              fileName: safeName,
+              mimeType: f.mimetype,
+              fileSize: f.size,
+              fileData: f.buffer,
+              note,
+              uploadedById: req.user.id,
+            },
+            select: {
+              id: true,
+              docType: true,
+              fileName: true,
+              mimeType: true,
+              fileSize: true,
+              note: true,
+              createdAt: true,
+              uploadedBy: { select: { id: true, fullName: true, role: true } },
+            },
+          });
+          saved.push(doc);
+        }
+
+        // Tự động đánh dấu mục giấy tờ tương ứng trong checklist
+        const updatedChecklist = {
+          ...(applicant.docChecklist && typeof applicant.docChecklist === 'object'
+            ? applicant.docChecklist
+            : DEFAULT_DOC_CHECKLIST),
+          [docType]: true,
+        };
+
+        const canAutoMoveSubmitted =
+          markSubmitted && ['NEW', 'CONTACTING', 'INTERESTED', 'NEEDS_SUPPLEMENT'].includes(applicant.status);
+        const nextStatus = canAutoMoveSubmitted ? 'DOCS_SUBMITTED' : applicant.status;
+
+        await tx.applicant.update({
+          where: { id: applicant.id },
+          data: {
+            docChecklist: updatedChecklist,
+            ...(canAutoMoveSubmitted ? { status: 'DOCS_SUBMITTED' } : {}),
+          },
+        });
+
+        await tx.statusHistory.create({
+          data: {
+            applicantId: applicant.id,
+            changedById: req.user.id,
+            action: 'UPLOAD_DOC',
+            fromStatus: applicant.status,
+            toStatus: nextStatus,
+            reason: `Tải lên ${saved.length} tệp "${DOC_TYPE_LABELS[docType]}"${note ? ` (${note})` : ''}`,
+          },
+        });
+
+        return saved;
+      });
+
+      res.status(201).json({
+        message: `Đã tải lên thành công ${createdDocs.length} tệp hồ sơ.`,
+        data: createdDocs,
+      });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+// GET /api/applicants/:id/documents/:docId/file - Xem / tải ảnh hồ sơ có xác thực RBAC
+router.get('/:id/documents/:docId/file', async (req, res, next) => {
+  try {
+    const doc = await prisma.applicantDocument.findFirst({
+      where: { id: req.params.docId, applicantId: req.params.id },
+      include: { applicant: { select: { assignedToId: true } } },
+    });
+    if (!doc) {
+      return res.status(404).json({ message: 'Không tìm thấy tệp hồ sơ.' });
+    }
+    if (req.user.role === 'CONSULTANT' && doc.applicant.assignedToId !== req.user.id) {
+      return res.status(403).json({ message: 'Bạn không có quyền xem tệp hồ sơ này.' });
+    }
+
+    res.setHeader('Content-Type', doc.mimeType);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename*=UTF-8''${encodeURIComponent(doc.fileName)}`
+    );
+    res.send(Buffer.from(doc.fileData));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/applicants/:id/documents/:docId
+router.delete(
+  '/:id/documents/:docId',
+  authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'),
+  async (req, res, next) => {
+    try {
+      const doc = await prisma.applicantDocument.findFirst({
+        where: { id: req.params.docId, applicantId: req.params.id },
+        include: { applicant: { select: { id: true, assignedToId: true, status: true } } },
+      });
+      if (!doc) {
+        return res.status(404).json({ message: 'Không tìm thấy tệp hồ sơ cần xóa.' });
+      }
+      if (req.user.role === 'CONSULTANT' && doc.applicant.assignedToId !== req.user.id) {
+        return res.status(403).json({ message: 'Bạn không có quyền xóa tệp của hồ sơ khác.' });
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.applicantDocument.delete({ where: { id: doc.id } });
+        await tx.statusHistory.create({
+          data: {
+            applicantId: doc.applicantId,
+            changedById: req.user.id,
+            action: 'DELETE_DOC',
+            fromStatus: doc.applicant.status,
+            toStatus: doc.applicant.status,
+            reason: `Xóa tệp "${doc.fileName}" (${DOC_TYPE_LABELS[doc.docType] || doc.docType})`,
+          },
+        });
+      });
+
+      res.json({ message: 'Đã xóa tệp hồ sơ.' });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
 
 // DELETE /api/applicants/:id - Chỉ ADMIN & MANAGER
 router.delete('/:id', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {

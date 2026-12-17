@@ -12,7 +12,7 @@ const statsRoutes = require('./routes/stats.routes');
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
   .split(',')
@@ -67,6 +67,12 @@ app.use((req, res) => {
 // Global error handler
 app.use((err, req, res, next) => {
   console.error('[API ERROR]', err);
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({ message: 'Tệp tải lên vượt quá dung lượng cho phép (tối đa 3MB/tệp).' });
+  }
+  if (err.code === 'LIMIT_FILE_COUNT') {
+    return res.status(400).json({ message: 'Chỉ được tải tối đa 10 tệp trong một lượt.' });
+  }
   res.status(err.status || 500).json({
     message: err.message || 'Đã xảy ra lỗi hệ thống nội bộ.',
   });

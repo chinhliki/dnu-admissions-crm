@@ -211,13 +211,18 @@ async function mergeApplicants({ primaryId, duplicateIds, actorId, reason }) {
     const validDupIds = duplicates.map((d) => d.id);
     const mergedCodes = duplicates.map((d) => d.code);
 
-    // Chuyển toàn bộ lịch sử chăm sóc & lịch sử trạng thái sang hồ sơ chính
+    // Chuyển toàn bộ lịch sử chăm sóc, lịch sử trạng thái & ảnh hồ sơ đính kèm sang hồ sơ chính
     const movedCareLogs = await tx.careLog.updateMany({
       where: { applicantId: { in: validDupIds } },
       data: { applicantId: primaryId },
     });
 
     await tx.statusHistory.updateMany({
+      where: { applicantId: { in: validDupIds } },
+      data: { applicantId: primaryId },
+    });
+
+    await tx.applicantDocument.updateMany({
       where: { applicantId: { in: validDupIds } },
       data: { applicantId: primaryId },
     });

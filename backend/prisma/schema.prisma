@@ -52,10 +52,11 @@ model User {
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
-  assignedApplicants Applicant[]     @relation("AssignedConsultant")
-  reviewedApplicants Applicant[]     @relation("ApplicantReviewer")
+  assignedApplicants Applicant[]         @relation("AssignedConsultant")
+  reviewedApplicants Applicant[]         @relation("ApplicantReviewer")
   careLogs           CareLog[]
   statusHistories    StatusHistory[]
+  uploadedDocuments  ApplicantDocument[]
 
   @@index([role, isActive])
 }
@@ -112,6 +113,7 @@ model Applicant {
 
   careLogs        CareLog[]
   statusHistories StatusHistory[]
+  documents       ApplicantDocument[]
 
   @@index([normalizedPhone])
   @@index([normalizedCccd])
@@ -151,5 +153,23 @@ model StatusHistory {
   metadata    Json?
   createdAt   DateTime  @default(now())
 
+  @@index([applicantId, createdAt])
+}
+
+model ApplicantDocument {
+  id           String    @id @default(uuid())
+  applicantId  String
+  applicant    Applicant @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  docType      String
+  fileName     String
+  mimeType     String
+  fileSize     Int
+  fileData     Bytes
+  note         String?
+  uploadedById String
+  uploadedBy   User      @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  createdAt    DateTime  @default(now())
+
+  @@index([applicantId, docType])
   @@index([applicantId, createdAt])
 }

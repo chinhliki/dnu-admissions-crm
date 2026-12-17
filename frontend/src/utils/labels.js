@@ -40,6 +40,8 @@ export const ACTION_META = {
   REVIEW: 'Kiểm duyệt',
   MERGE: 'Gộp hồ sơ',
   UPDATE: 'Cập nhật',
+  UPLOAD_DOC: 'Tải ảnh hồ sơ',
+  DELETE_DOC: 'Xóa ảnh hồ sơ',
 };
 
 export const SOURCES = [

@@ -13,6 +13,7 @@ import {
   formatDateTime,
 } from '../utils/labels';
 import { StatusDot, InterestTag } from '../components/StatusBadge';
+import DocumentUploaderSection from '../components/DocumentUploaderSection';
 
 export default function ApplicantDetailPage() {
   const { id } = useParams();
@@ -26,6 +27,7 @@ export default function ApplicantDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('care');
+  const [uploadDocType, setUploadDocType] = useState('cccd');
 
   // Care Log form
   const [careForm, setCareForm] = useState({
@@ -400,6 +402,7 @@ export default function ApplicantDetailPage() {
           <div className="flex border-b border-slate-200 px-2 bg-[#fafbfc] overflow-x-auto">
             {[
               { key: 'care', label: `Nhật ký chăm sóc (${applicant.careLogs?.length || 0})` },
+              { key: 'documents', label: `Ảnh hồ sơ online (${applicant.documents?.length || 0})` },
               { key: 'review', label: 'Kiểm duyệt hồ sơ' },
               { key: 'history', label: `Lịch sử thay đổi (${applicant.statusHistories?.length || 0})` },
             ].map((t) => (
@@ -535,31 +538,70 @@ export default function ApplicantDetailPage() {
               </div>
             )}
 
-            {/* TAB 2: REVIEW & CHECKLIST */}
+            {/* TAB 2: ONLINE ADMISSION DOCUMENTS */}
+            {activeTab === 'documents' && (
+              <DocumentUploaderSection
+                applicantId={applicant.id}
+                applicantStatus={applicant.status}
+                documents={applicant.documents || []}
+                initialDocType={uploadDocType}
+                onUpdated={fetchDetail}
+              />
+            )}
+
+            {/* TAB 3: REVIEW & CHECKLIST */}
             {activeTab === 'review' && (
               <form onSubmit={handleReviewSubmit} className="space-y-5">
                 <div>
-                  <div className="text-xs font-semibold text-slate-700 mb-2">
-                    Danh mục giấy tờ đối chiếu
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="text-xs font-semibold text-slate-700">
+                      Danh mục giấy tờ đối chiếu
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('documents')}
+                      className="text-xs font-medium text-dnu-navy hover:underline"
+                    >
+                      Mở kho ảnh hồ sơ ({applicant.documents?.length || 0}) →
+                    </button>
                   </div>
                   <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
-                    {DOC_CHECKLIST_ITEMS.map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex items-center gap-3 px-3.5 py-2.5 text-[13px] cursor-pointer hover:bg-slate-50/70"
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={!canReview}
-                          checked={Boolean(checklist[item.key])}
-                          onChange={(e) => setChecklist({ ...checklist, [item.key]: e.target.checked })}
-                          className="w-4 h-4 rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
-                        />
-                        <span className={checklist[item.key] ? 'text-slate-900 font-medium' : 'text-slate-600'}>
-                          {item.label}
-                        </span>
-                      </label>
-                    ))}
+                    {DOC_CHECKLIST_ITEMS.map((item) => {
+                      const docCount = (applicant.documents || []).filter((d) => d.docType === item.key).length;
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px] hover:bg-slate-50/70"
+                        >
+                          <label className="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
+                            <input
+                              type="checkbox"
+                              disabled={!canReview}
+                              checked={Boolean(checklist[item.key])}
+                              onChange={(e) => setChecklist({ ...checklist, [item.key]: e.target.checked })}
+                              className="w-4 h-4 rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
+                            />
+                            <span className={checklist[item.key] ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                              {item.label}
+                            </span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadDocType(item.key);
+                              setActiveTab('documents');
+                            }}
+                            className={`text-xs shrink-0 ${
+                              docCount > 0
+                                ? 'text-dnu-navy font-medium hover:underline'
+                                : 'text-slate-400 hover:text-dnu-navy'
+                            }`}
+                          >
+                            {docCount > 0 ? `${docCount} ảnh đã nộp` : '+ Tải ảnh'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
