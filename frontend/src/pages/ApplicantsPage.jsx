@@ -68,7 +68,7 @@ export default function ApplicantsPage() {
     highSchool: '',
     majorId: '',
     source: 'Nhập trực tiếp',
-    interestLevel: 'WARM',
+    interestLevel: 'HOT',
     interestedNote: '',
   });
   const [createError, setCreateError] = useState('');
@@ -183,7 +183,7 @@ export default function ApplicantsPage() {
         highSchool: '',
         majorId: '',
         source: 'Nhập trực tiếp',
-        interestLevel: 'WARM',
+        interestLevel: 'HOT',
         interestedNote: '',
       });
       fetchApplicants();
@@ -380,7 +380,7 @@ export default function ApplicantsPage() {
             ))}
           </select>
 
-          {canSeeAll ? (
+          {canSeeAll && (
             <select
               value={filters.assignedToId}
               onChange={(e) =>
@@ -395,18 +395,18 @@ export default function ApplicantsPage() {
                 </option>
               ))}
             </select>
-          ) : (
-            <select
-              value={filters.interestLevel}
-              onChange={(e) => setFilters((f) => ({ ...f, interestLevel: e.target.value, page: 1 }))}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
-            >
-              <option value="">Mức quan tâm</option>
-              <option value="HOT">Cao</option>
-              <option value="WARM">Trung bình</option>
-              <option value="COLD">Thấp</option>
-            </select>
           )}
+
+          <select
+            value={filters.interestLevel}
+            onChange={(e) => setFilters((f) => ({ ...f, interestLevel: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+          >
+            <option value="">Mức quan tâm</option>
+            <option value="HOT">Cao (Data nóng)</option>
+            <option value="WARM">Trung bình</option>
+            <option value="COLD">Thấp</option>
+          </select>
 
           <select
             value={filters.sort}
@@ -703,6 +703,20 @@ export default function ApplicantsPage() {
                         {s}
                       </option>
                     ))}
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Mức độ quan tâm <span className="text-slate-400 font-normal">(mặc định Data nóng – Cao)</span>
+                  </label>
+                  <select
+                    value={form.interestLevel}
+                    onChange={(e) => setForm({ ...form, interestLevel: e.target.value })}
+                    className="input-base"
+                  >
+                    <option value="HOT">Cao (Data nóng)</option>
+                    <option value="WARM">Trung bình</option>
+                    <option value="COLD">Thấp</option>
                   </select>
                 </div>
               </div>

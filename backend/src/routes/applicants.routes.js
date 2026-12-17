@@ -370,6 +370,7 @@ router.post('/excel/import', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), upload
           highSchool: r.highSchool || null,
           majorId,
           source: r.source,
+          interestLevel: 'HOT',
           interestedNote: r.interestedNote || null,
           assignedToId: req.user.role === 'CONSULTANT' ? req.user.id : null,
           assignedAt: req.user.role === 'CONSULTANT' ? new Date() : null,
@@ -600,7 +601,7 @@ router.post('/', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), async (req, res, n
       source = 'Nhập trực tiếp',
       majorId,
       interestedNote,
-      interestLevel = 'WARM',
+      interestLevel = 'HOT',
       assignedToId,
       allowDuplicate = false,
     } = req.body || {};

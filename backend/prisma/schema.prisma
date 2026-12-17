@@ -92,7 +92,7 @@ model Applicant {
   interestedNote  String?
 
   status         ApplicantStatus @default(NEW)
-  interestLevel  InterestLevel   @default(WARM)
+  interestLevel  InterestLevel   @default(HOT)
   assignedToId   String?
   assignedTo     User?           @relation("AssignedConsultant", fields: [assignedToId], references: [id], onDelete: SetNull)
   assignedAt     DateTime?

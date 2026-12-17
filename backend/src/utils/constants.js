@@ -17,9 +17,9 @@ const STATUS_LABELS = {
 };
 
 const INTEREST_LABELS = {
-  HOT: 'Nóng (Hot)',
-  WARM: 'Ấm (Warm)',
-  COLD: 'Lạnh (Cold)',
+  HOT: 'Cao (Data nóng)',
+  WARM: 'Trung bình',
+  COLD: 'Thấp',
 };
 
 const CHANNEL_LABELS = {

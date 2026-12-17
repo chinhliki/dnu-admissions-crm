@@ -457,7 +457,7 @@ export default function ApplicantDetailPage() {
                         onChange={(e) => setCareForm({ ...careForm, interestLevel: e.target.value })}
                         className="input-base py-1.5 text-[13px]"
                       >
-                        <option value="HOT">Quan tâm: Cao</option>
+                        <option value="HOT">Quan tâm: Cao (Data nóng)</option>
                         <option value="WARM">Quan tâm: Trung bình</option>
                         <option value="COLD">Quan tâm: Thấp</option>
                       </select>
