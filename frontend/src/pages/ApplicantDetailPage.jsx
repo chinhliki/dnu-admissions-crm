@@ -70,13 +70,13 @@ export default function ApplicantDetailPage() {
     user?.role === 'CONSULTANT' && ['APPROVED', 'ENROLLED'].includes(applicant?.status);
   const canEditApplicant =
     canManage || (user?.role === 'CONSULTANT' && !isLockedForConsultant);
-  const canManageDocuments = canEditApplicant;
+  const canManageDocuments = canManage;
 
   const docLockNotice =
     user?.role === 'REVIEWER'
-      ? 'Chế độ kiểm duyệt: Bạn có thể bấm vào từng ảnh để phóng to, xoay và đối chiếu thông tin. Nếu ảnh mờ hoặc thiếu, hãy chuyển trạng thái sang "Cần bổ sung" để cán bộ tư vấn tải lại.'
-      : isLockedForConsultant
-      ? 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học: Bạn vẫn có thể xem, phóng to và tải ảnh hồ sơ thí sinh đã nộp bên dưới (chỉ khóa thêm hoặc xóa ảnh).'
+      ? 'Chế độ kiểm duyệt: Bạn có thể bấm vào từng ảnh để phóng to, xoay và đối chiếu thông tin. Nếu ảnh mờ hoặc thiếu, hãy chuyển trạng thái sang "Cần bổ sung".'
+      : user?.role === 'CONSULTANT'
+      ? 'Cán bộ tư vấn chỉ có quyền xem, phóng to và tải ảnh hồ sơ thí sinh đã nộp (không có quyền tải lên, cập nhật hoặc xóa ảnh).'
       : '';
 
   const fetchDetail = useCallback(async () => {
