@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, AlertTriangle, Pencil, Trash2, X } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Pencil, Trash2, X, Lock, ZoomIn } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../utils/labels';
 import { StatusDot, InterestTag } from '../components/StatusBadge';
 import DocumentUploaderSection from '../components/DocumentUploaderSection';
+import DocumentPreviewModal from '../components/DocumentPreviewModal';
 
 export default function ApplicantDetailPage() {
   const { id } = useParams();
@@ -28,6 +29,7 @@ export default function ApplicantDetailPage() {
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('care');
   const [uploadDocType, setUploadDocType] = useState('cccd');
+  const [previewDocId, setPreviewDocId] = useState(null);
 
   // Care Log form
   const [careForm, setCareForm] = useState({
@@ -60,6 +62,18 @@ export default function ApplicantDetailPage() {
   const canCare = ['ADMIN', 'MANAGER', 'CONSULTANT'].includes(user?.role);
   const canReview = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
   const canManage = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const isLockedForConsultant =
+    user?.role === 'CONSULTANT' && ['APPROVED', 'ENROLLED'].includes(applicant?.status);
+  const canEditApplicant =
+    canManage || (user?.role === 'CONSULTANT' && !isLockedForConsultant);
+  const canManageDocuments = canEditApplicant;
+
+  const docLockNotice =
+    user?.role === 'REVIEWER'
+      ? 'Chế độ kiểm duyệt: Bạn có thể bấm vào từng ảnh để phóng to, xoay và đối chiếu thông tin. Nếu ảnh mờ hoặc thiếu, hãy chuyển trạng thái sang "Cần bổ sung" để cán bộ tư vấn tải lại.'
+      : isLockedForConsultant
+      ? 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học nên đã khóa tải lên/xóa ảnh đối với Cán bộ tư vấn. Liên hệ Quản lý tuyển sinh nếu cần cập nhật.'
+      : '';
 
   const fetchDetail = useCallback(async () => {
     setLoading(true);
@@ -178,6 +192,20 @@ export default function ApplicantDetailPage() {
     }
   };
 
+  const handleDeleteDocument = async (doc) => {
+    if (!canManageDocuments) return;
+    if (!window.confirm(`Xóa tệp "${doc.fileName}" khỏi hồ sơ thí sinh?`)) return;
+    setFeedback({ type: '', text: '' });
+    try {
+      await api.delete(`/applicants/${id}/documents/${doc.id}`);
+      if (previewDocId === doc.id) setPreviewDocId(null);
+      setFeedback({ type: 'success', text: 'Đã xóa tệp hồ sơ.' });
+      fetchDetail();
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.response?.data?.message || 'Không thể xóa tệp.' });
+    }
+  };
+
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
     setReviewSaving(true);
@@ -231,11 +259,25 @@ export default function ApplicantDetailPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <InterestTag level={applicant.interestLevel} />
           <StatusDot status={applicant.status} />
-          <div className="h-4 w-px bg-slate-200 hidden sm:block" />
-          <button onClick={openEditModal} className="btn-secondary text-xs py-1.5 px-2.5">
-            <Pencil className="w-3.5 h-3.5 text-slate-500" />
-            Sửa thông tin
-          </button>
+          {(canEditApplicant || isLockedForConsultant || canManage) && (
+            <div className="h-4 w-px bg-slate-200 hidden sm:block" />
+          )}
+          {canEditApplicant ? (
+            <button onClick={openEditModal} className="btn-secondary text-xs py-1.5 px-2.5">
+              <Pencil className="w-3.5 h-3.5 text-slate-500" />
+              Sửa thông tin
+            </button>
+          ) : (
+            isLockedForConsultant && (
+              <span
+                title="Hồ sơ đã duyệt/nhập học, chỉ Quản lý mới được chỉnh sửa"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 text-slate-500 text-xs"
+              >
+                <Lock className="w-3 h-3" />
+                Đã khóa chỉnh sửa
+              </span>
+            )
+          )}
           {canManage && (
             <button
               onClick={handleDelete}
@@ -545,6 +587,11 @@ export default function ApplicantDetailPage() {
                 applicantStatus={applicant.status}
                 documents={applicant.documents || []}
                 initialDocType={uploadDocType}
+                canUpload={canManageDocuments}
+                canDelete={canManageDocuments}
+                lockNotice={docLockNotice}
+                onOpenPreview={(docId) => setPreviewDocId(docId)}
+                onDeleteDoc={handleDeleteDocument}
                 onUpdated={fetchDetail}
               />
             )}
@@ -567,7 +614,8 @@ export default function ApplicantDetailPage() {
                   </div>
                   <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
                     {DOC_CHECKLIST_ITEMS.map((item) => {
-                      const docCount = (applicant.documents || []).filter((d) => d.docType === item.key).length;
+                      const typeDocs = (applicant.documents || []).filter((d) => d.docType === item.key);
+                      const docCount = typeDocs.length;
                       return (
                         <div
                           key={item.key}
@@ -585,20 +633,29 @@ export default function ApplicantDetailPage() {
                               {item.label}
                             </span>
                           </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUploadDocType(item.key);
-                              setActiveTab('documents');
-                            }}
-                            className={`text-xs shrink-0 ${
-                              docCount > 0
-                                ? 'text-dnu-navy font-medium hover:underline'
-                                : 'text-slate-400 hover:text-dnu-navy'
-                            }`}
-                          >
-                            {docCount > 0 ? `${docCount} ảnh đã nộp` : '+ Tải ảnh'}
-                          </button>
+                          {docCount > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDocId(typeDocs[0].id)}
+                              className="inline-flex items-center gap-1 text-xs text-dnu-navy font-medium hover:underline shrink-0"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" />
+                              Xem ảnh ({docCount})
+                            </button>
+                          ) : canManageDocuments ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUploadDocType(item.key);
+                                setActiveTab('documents');
+                              }}
+                              className="text-xs text-slate-400 hover:text-dnu-navy shrink-0"
+                            >
+                              + Tải ảnh
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400 shrink-0">Chưa nộp ảnh</span>
+                          )}
                         </div>
                       );
                     })}
@@ -848,6 +905,16 @@ export default function ApplicantDetailPage() {
           </div>
         </div>
       )}
+      {/* DOCUMENT PREVIEW LIGHTBOX (ZOOM / PAN / ROTATE) */}
+      <DocumentPreviewModal
+        applicantId={applicant.id}
+        documents={applicant.documents || []}
+        activeDocId={previewDocId}
+        onSelectDoc={(docId) => setPreviewDocId(docId)}
+        onClose={() => setPreviewDocId(null)}
+        canDelete={canManageDocuments}
+        onDelete={handleDeleteDocument}
+      />
     </div>
   );
 }

@@ -756,14 +756,21 @@ router.get('/:id', async (req, res, next) => {
   }
 });
 
-// PUT /api/applicants/:id
-router.put('/:id', authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'), async (req, res, next) => {
+// PUT /api/applicants/:id - Chỉ ADMIN, MANAGER và CONSULTANT (hồ sơ được giao khi chưa duyệt/nhập học)
+router.put('/:id', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), async (req, res, next) => {
   try {
     const existing = await prisma.applicant.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ message: 'Không tìm thấy hồ sơ.' });
 
-    if (req.user.role === 'CONSULTANT' && existing.assignedToId !== req.user.id) {
-      return res.status(403).json({ message: 'Bạn không có quyền chỉnh sửa hồ sơ của cán bộ khác.' });
+    if (req.user.role === 'CONSULTANT') {
+      if (existing.assignedToId !== req.user.id) {
+        return res.status(403).json({ message: 'Bạn không có quyền chỉnh sửa hồ sơ của cán bộ khác.' });
+      }
+      if (['APPROVED', 'ENROLLED'].includes(existing.status)) {
+        return res.status(403).json({
+          message: 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học. Vui lòng liên hệ Quản lý tuyển sinh nếu cần chỉnh sửa.',
+        });
+      }
     }
 
     const {
@@ -1016,10 +1023,10 @@ router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
 // 5. UPLOAD, XEM & XÓA ẢNH HỒ SƠ NỘP XÉT TUYỂN ONLINE
 // =========================================================================
 
-// POST /api/applicants/:id/documents
+// POST /api/applicants/:id/documents - Chỉ ADMIN, MANAGER và CONSULTANT (hồ sơ được giao khi chưa duyệt/nhập học)
 router.post(
   '/:id/documents',
-  authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'),
+  authorize('ADMIN', 'MANAGER', 'CONSULTANT'),
   uploadDocs.array('files', 10),
   async (req, res, next) => {
     try {
@@ -1027,8 +1034,15 @@ router.post(
       if (!applicant || applicant.isMerged) {
         return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
       }
-      if (req.user.role === 'CONSULTANT' && applicant.assignedToId !== req.user.id) {
-        return res.status(403).json({ message: 'Bạn không có quyền tải ảnh lên hồ sơ của cán bộ khác.' });
+      if (req.user.role === 'CONSULTANT') {
+        if (applicant.assignedToId !== req.user.id) {
+          return res.status(403).json({ message: 'Bạn không có quyền tải ảnh lên hồ sơ của cán bộ khác.' });
+        }
+        if (['APPROVED', 'ENROLLED'].includes(applicant.status)) {
+          return res.status(403).json({
+            message: 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học, không thể tự tải thêm tệp.',
+          });
+        }
       }
 
       const files = req.files || [];
@@ -1140,10 +1154,10 @@ router.get('/:id/documents/:docId/file', async (req, res, next) => {
   }
 });
 
-// DELETE /api/applicants/:id/documents/:docId
+// DELETE /api/applicants/:id/documents/:docId - Chỉ ADMIN, MANAGER và CONSULTANT (khi chưa duyệt/nhập học)
 router.delete(
   '/:id/documents/:docId',
-  authorize('ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'),
+  authorize('ADMIN', 'MANAGER', 'CONSULTANT'),
   async (req, res, next) => {
     try {
       const doc = await prisma.applicantDocument.findFirst({
@@ -1153,8 +1167,15 @@ router.delete(
       if (!doc) {
         return res.status(404).json({ message: 'Không tìm thấy tệp hồ sơ cần xóa.' });
       }
-      if (req.user.role === 'CONSULTANT' && doc.applicant.assignedToId !== req.user.id) {
-        return res.status(403).json({ message: 'Bạn không có quyền xóa tệp của hồ sơ khác.' });
+      if (req.user.role === 'CONSULTANT') {
+        if (doc.applicant.assignedToId !== req.user.id) {
+          return res.status(403).json({ message: 'Bạn không có quyền xóa tệp của hồ sơ khác.' });
+        }
+        if (['APPROVED', 'ENROLLED'].includes(doc.applicant.status)) {
+          return res.status(403).json({
+            message: 'Không thể xóa ảnh của hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học.',
+          });
+        }
       }
 
       await prisma.$transaction(async (tx) => {
