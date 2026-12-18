@@ -62,16 +62,30 @@ export const DOC_CHECKLIST_ITEMS = [
   { key: 'giayToKhac', label: 'Giấy tờ bổ sung khác (nếu có)', short: 'Giấy tờ khác' },
 ];
 
-export function getDocProgress(docChecklist) {
+export function getDocProgress(docChecklist, uploadedDocTypes = null) {
   const ck = docChecklist && typeof docChecklist === 'object' ? docChecklist : {};
-  const submittedItems = DOC_CHECKLIST_ITEMS.filter((item) => Boolean(ck[item.key]));
-  const missingItems = DOC_CHECKLIST_ITEMS.filter((item) => !ck[item.key]);
+  const uploadedSet = Array.isArray(uploadedDocTypes) ? new Set(uploadedDocTypes) : null;
+  const submittedItems = DOC_CHECKLIST_ITEMS.filter(
+    (item) => (uploadedSet ? uploadedSet.has(item.key) : false) || Boolean(ck[item.key])
+  );
+  const verifiedItems = DOC_CHECKLIST_ITEMS.filter(
+    (item) => Boolean(ck[item.key]) && (uploadedSet ? uploadedSet.has(item.key) : true)
+  );
+  const uploadedItems = uploadedSet
+    ? DOC_CHECKLIST_ITEMS.filter((item) => uploadedSet.has(item.key))
+    : [];
+  const missingItems = DOC_CHECKLIST_ITEMS.filter(
+    (item) => !((uploadedSet ? uploadedSet.has(item.key) : false) || Boolean(ck[item.key]))
+  );
   const total = DOC_CHECKLIST_ITEMS.length;
   const submitted = submittedItems.length;
   return {
     submitted,
+    verified: verifiedItems.length,
+    uploaded: uploadedItems.length,
     total,
     pct: total > 0 ? Math.round((submitted / total) * 100) : 0,
+    verifiedPct: total > 0 ? Math.round((verifiedItems.length / total) * 100) : 0,
     submittedLabels: submittedItems.map((i) => i.short),
     missingLabels: missingItems.map((i) => i.short),
   };

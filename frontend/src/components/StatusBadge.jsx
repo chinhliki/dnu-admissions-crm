@@ -20,8 +20,16 @@ export function InterestTag({ level }) {
   );
 }
 
-export function DocProgressBadge({ checklist, documentCount = 0, compact = false }) {
-  const { submitted, total, pct, submittedLabels, missingLabels } = getDocProgress(checklist);
+export function DocProgressBadge({
+  checklist,
+  uploadedDocTypes = null,
+  documentCount = 0,
+  compact = false,
+}) {
+  const { submitted, total, pct, submittedLabels, missingLabels } = getDocProgress(
+    checklist,
+    uploadedDocTypes
+  );
   const barColor =
     submitted === 0
       ? 'bg-slate-200'

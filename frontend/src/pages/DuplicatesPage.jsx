@@ -235,7 +235,12 @@ export default function DuplicatesPage() {
                                 </td>
 
                                 <td className="py-2.5 px-3">
-                                  <DocProgressBadge checklist={app.docChecklist} compact />
+                                  <DocProgressBadge
+                                    checklist={app.docChecklist}
+                                    uploadedDocTypes={app.uploadedDocTypes}
+                                    documentCount={app.documentCount || 0}
+                                    compact
+                                  />
                                 </td>
 
                                 <td className="py-2.5 px-3">

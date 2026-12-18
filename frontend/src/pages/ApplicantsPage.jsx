@@ -478,6 +478,7 @@ export default function ApplicantsPage() {
                     <td className="py-2.5 px-3">
                       <DocProgressBadge
                         checklist={a.docChecklist}
+                        uploadedDocTypes={a.uploadedDocTypes}
                         documentCount={a.documentCount || 0}
                       />
                     </td>

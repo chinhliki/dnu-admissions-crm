@@ -36,7 +36,8 @@ async function findDuplicateClusters() {
     include: {
       major: { select: { id: true, code: true, name: true } },
       assignedTo: { select: { id: true, fullName: true } },
-      _count: { select: { careLogs: true, statusHistories: true } },
+      documents: { select: { docType: true } },
+      _count: { select: { careLogs: true, statusHistories: true, documents: true } },
     },
     orderBy: { createdAt: 'asc' },
   });
@@ -115,8 +116,11 @@ async function findDuplicateClusters() {
       matchReasons: Array.from(reasons),
       applicants: items.map((it) => ({
         ...it,
+        uploadedDocTypes: [...new Set((it.documents || []).map((d) => d.docType))],
+        documents: undefined,
         careLogCount: it._count.careLogs,
         historyCount: it._count.statusHistories,
+        documentCount: it._count.documents,
         _count: undefined,
       })),
     });

@@ -85,7 +85,13 @@ export default function ApplicantDetailPage() {
       setDuplicates(res.data.potentialDuplicates || []);
       setReviewStatus(data.status);
       setReviewNote(data.reviewNote || '');
-      setChecklist(data.docChecklist || {});
+      const uploadedTypes = new Set((data.documents || []).map((d) => d.docType));
+      const rawCk = data.docChecklist && typeof data.docChecklist === 'object' ? data.docChecklist : {};
+      const sanitizedCk = {};
+      DOC_CHECKLIST_ITEMS.forEach((item) => {
+        sanitizedCk[item.key] = Boolean(rawCk[item.key]) && uploadedTypes.has(item.key);
+      });
+      setChecklist(sanitizedCk);
       setCareForm((f) => ({ ...f, interestLevel: data.interestLevel, newStatus: '' }));
     } catch (err) {
       setError(err.response?.data?.message || 'Không thể tải thông tin hồ sơ.');
@@ -230,10 +236,7 @@ export default function ApplicantDetailPage() {
   }
 
   if (error) {
-    const docProgress = getDocProgress(applicant.docChecklist);
-  const liveReviewProgress = getDocProgress(checklist);
-
-  return (
+    return (
       <div className="panel p-6 space-y-3 border-rose-200 bg-rose-50/50 text-rose-700">
         <div className="font-medium text-sm">{error}</div>
         <Link to="/applicants" className="inline-flex items-center gap-1.5 text-xs font-medium underline">
@@ -243,8 +246,9 @@ export default function ApplicantDetailPage() {
     );
   }
 
-  const docProgress = getDocProgress(applicant.docChecklist);
-  const liveReviewProgress = getDocProgress(checklist);
+  const uploadedDocTypes = [...new Set((applicant.documents || []).map((d) => d.docType))];
+  const docProgress = getDocProgress(applicant.docChecklist, uploadedDocTypes);
+  const liveReviewProgress = getDocProgress(checklist, uploadedDocTypes);
 
   return (
     <div className="space-y-4">
@@ -467,7 +471,7 @@ export default function ApplicantDetailPage() {
             {[
               { key: 'care', label: `Nhật ký chăm sóc (${applicant.careLogs?.length || 0})` },
               { key: 'documents', label: `Ảnh hồ sơ online (${applicant.documents?.length || 0})` },
-              { key: 'review', label: `Kiểm duyệt hồ sơ (${docProgress.submitted}/${docProgress.total})` },
+              { key: 'review', label: `Kiểm duyệt hồ sơ (${liveReviewProgress.verified}/${liveReviewProgress.total})` },
               { key: 'history', label: `Lịch sử thay đổi (${applicant.statusHistories?.length || 0})` },
             ].map((t) => (
               <button
@@ -610,18 +614,21 @@ export default function ApplicantDetailPage() {
               <form onSubmit={handleReviewSubmit} className="space-y-5">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-semibold text-slate-700">
                         Danh mục giấy tờ đối chiếu
                       </span>
                       <span
                         className={`text-xs font-semibold px-2 py-0.5 rounded tabular-nums ${
-                          liveReviewProgress.submitted >= 4
+                          liveReviewProgress.verified >= 4
                             ? 'bg-emerald-50 text-emerald-700'
                             : 'bg-slate-100 text-slate-700'
                         }`}
                       >
-                        Đã nộp {liveReviewProgress.submitted} / {liveReviewProgress.total} mục
+                        Đã tích duyệt {liveReviewProgress.verified} / {liveReviewProgress.total} mục
+                      </span>
+                      <span className="text-xs text-slate-400 tabular-nums">
+                        · Có ảnh: {liveReviewProgress.uploaded}/{liveReviewProgress.total}
                       </span>
                     </div>
                     <button
@@ -635,36 +642,54 @@ export default function ApplicantDetailPage() {
                   <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
                     <div
                       className={`h-full rounded-full transition-all ${
-                        liveReviewProgress.submitted >= 4 ? 'bg-emerald-600' : 'bg-dnu-navy'
+                        liveReviewProgress.verified >= 4 ? 'bg-emerald-600' : 'bg-dnu-navy'
                       }`}
-                      style={{ width: `${liveReviewProgress.pct}%` }}
+                      style={{ width: `${liveReviewProgress.verifiedPct}%` }}
                     />
                   </div>
                   <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
                     {DOC_CHECKLIST_ITEMS.map((item) => {
                       const typeDocs = (applicant.documents || []).filter((d) => d.docType === item.key);
                       const docCount = typeDocs.length;
-                      const docProgress = getDocProgress(applicant.docChecklist);
-  const liveReviewProgress = getDocProgress(checklist);
-
-  return (
+                      const hasImage = docCount > 0;
+                      const canTickItem = canReview && hasImage;
+                      return (
                         <div
                           key={item.key}
-                          className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px] hover:bg-slate-50/70"
+                          className={`flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px] ${
+                            hasImage ? 'hover:bg-slate-50/70' : 'bg-slate-50/40'
+                          }`}
                         >
-                          <label className="flex items-center gap-3 cursor-pointer flex-1 min-w-0">
+                          <label
+                            className={`flex items-center gap-3 flex-1 min-w-0 ${
+                              canTickItem ? 'cursor-pointer' : 'cursor-not-allowed'
+                            }`}
+                            title={
+                              !hasImage
+                                ? 'Mục này chưa có ảnh/tệp tải lên nên chưa thể đánh dấu tích kiểm duyệt'
+                                : ''
+                            }
+                          >
                             <input
                               type="checkbox"
-                              disabled={!canReview}
-                              checked={Boolean(checklist[item.key])}
+                              disabled={!canTickItem}
+                              checked={Boolean(checklist[item.key]) && hasImage}
                               onChange={(e) => setChecklist({ ...checklist, [item.key]: e.target.checked })}
-                              className="w-4 h-4 rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy"
+                              className="w-4 h-4 rounded border-slate-300 text-dnu-navy focus:ring-dnu-navy disabled:opacity-40 disabled:cursor-not-allowed"
                             />
-                            <span className={checklist[item.key] ? 'text-slate-900 font-medium' : 'text-slate-600'}>
+                            <span
+                              className={
+                                Boolean(checklist[item.key]) && hasImage
+                                  ? 'text-slate-900 font-medium'
+                                  : hasImage
+                                  ? 'text-slate-700'
+                                  : 'text-slate-400'
+                              }
+                            >
                               {item.label}
                             </span>
                           </label>
-                          {docCount > 0 ? (
+                          {hasImage ? (
                             <button
                               type="button"
                               onClick={() => setPreviewDocId(typeDocs[0].id)}
@@ -682,15 +707,18 @@ export default function ApplicantDetailPage() {
                               }}
                               className="text-xs text-slate-400 hover:text-dnu-navy shrink-0"
                             >
-                              + Tải ảnh
+                              Chưa có ảnh · Tải lên
                             </button>
                           ) : (
-                            <span className="text-xs text-slate-400 shrink-0">Chưa nộp ảnh</span>
+                            <span className="text-xs text-slate-400 shrink-0">Cần có ảnh mới được tích</span>
                           )}
                         </div>
                       );
                     })}
                   </div>
+                  <p className="text-[11.5px] text-slate-400 mt-2">
+                    Lưu ý: Chỉ những mục giấy tờ đã có ảnh/PDF tải lên mới được mở khóa để ấn dấu tích kiểm duyệt.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

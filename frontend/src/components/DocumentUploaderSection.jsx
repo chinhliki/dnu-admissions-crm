@@ -217,7 +217,8 @@ export default function DocumentUploaderSection({
   const canMarkSubmitted = ['NEW', 'CONTACTING', 'INTERESTED', 'NEEDS_SUPPLEMENT'].includes(
     applicantStatus
   );
-  const progress = getDocProgress(docChecklist);
+  const uploadedTypes = [...new Set(documents.map((d) => d.docType))];
+  const progress = getDocProgress(docChecklist, uploadedTypes);
 
   return (
     <div className="space-y-5">
@@ -225,33 +226,47 @@ export default function DocumentUploaderSection({
       <div className="border border-slate-200 rounded-md p-3.5 bg-white space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="font-semibold text-slate-800">
-            Tiến độ nộp hồ sơ:{' '}
-            <span className={progress.submitted >= 4 ? 'text-emerald-700' : 'text-dnu-navy'}>
-              {progress.submitted} / {progress.total} mục đã nộp
+            Tiến độ ảnh hồ sơ:{' '}
+            <span className={progress.uploaded >= 4 ? 'text-emerald-700' : 'text-dnu-navy'}>
+              {progress.uploaded} / {progress.total} mục có ảnh
+            </span>
+            <span className="font-normal text-slate-400 ml-2">
+              (Đã tích duyệt: {progress.verified}/{progress.total})
             </span>
           </span>
           <span className="text-slate-400 tabular-nums">
-            Tổng {documents.length} tệp ảnh / PDF đã tải lên
+            Tổng {documents.length} tệp ảnh / PDF
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {DOC_CHECKLIST_ITEMS.map((item) => {
             const count = documents.filter((d) => d.docType === item.key).length;
-            const checked = Boolean(docChecklist?.[item.key]) || count > 0;
+            const hasFile = count > 0;
+            const isVerified = hasFile && Boolean(docChecklist?.[item.key]);
             return (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => canUpload && setDocType(item.key)}
                 className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded border transition ${
-                  checked
+                  isVerified
                     ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800 font-medium'
+                    : hasFile
+                    ? 'bg-blue-50/80 border-blue-200 text-dnu-navy font-medium'
                     : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
                 } ${canUpload ? 'cursor-pointer' : 'cursor-default'}`}
-                title={item.label}
+                title={
+                  isVerified
+                    ? `${item.label} – Đã có ảnh & đã tích kiểm duyệt`
+                    : hasFile
+                    ? `${item.label} – Đã tải ảnh, chờ kiểm duyệt tích xác nhận`
+                    : `${item.label} – Chưa có ảnh`
+                }
               >
-                {checked ? (
+                {isVerified ? (
                   <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                ) : hasFile ? (
+                  <span className="w-2 h-2 rounded-full bg-dnu-navy shrink-0" />
                 ) : (
                   <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
                 )}
@@ -385,7 +400,7 @@ export default function DocumentUploaderSection({
               </label>
             ) : (
               <span className="text-xs text-slate-400">
-                Hệ thống tự động đánh dấu mục giấy tờ tương ứng trong checklist.
+                Sau khi tải ảnh lên, mục tương ứng sẽ được mở khóa cho Cán bộ kiểm duyệt tích xác nhận.
               </span>
             )}
 

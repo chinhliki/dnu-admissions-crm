@@ -446,6 +446,7 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
       include: {
         major: true,
         assignedTo: { select: { fullName: true } },
+        documents: { select: { docType: true } },
         _count: { select: { careLogs: true, documents: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -480,7 +481,8 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
 
     list.forEach((a, idx) => {
       const ck = a.docChecklist && typeof a.docChecklist === 'object' ? a.docChecklist : {};
-      const submittedCount = checklistKeys.filter((k) => Boolean(ck[k])).length;
+      const uploadedSet = new Set((a.documents || []).map((d) => d.docType));
+      const submittedCount = checklistKeys.filter((k) => uploadedSet.has(k) || Boolean(ck[k])).length;
       ws.addRow({
         stt: idx + 1,
         code: a.code,
@@ -588,6 +590,7 @@ router.get('/', async (req, res, next) => {
         include: {
           major: { select: { id: true, code: true, name: true } },
           assignedTo: { select: { id: true, fullName: true, email: true } },
+          documents: { select: { docType: true } },
           _count: { select: { careLogs: true, documents: true } },
         },
         orderBy,
@@ -599,6 +602,8 @@ router.get('/', async (req, res, next) => {
     res.json({
       data: items.map((a) => ({
         ...a,
+        uploadedDocTypes: [...new Set((a.documents || []).map((d) => d.docType))],
+        documents: undefined,
         careLogCount: a._count.careLogs,
         documentCount: a._count.documents,
         _count: undefined,
@@ -976,7 +981,10 @@ router.post('/:id/care-logs', authorize('ADMIN', 'MANAGER', 'CONSULTANT'), async
 // PATCH /api/applicants/:id/review - Kiểm duyệt hồ sơ & cập nhật trạng thái
 router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (req, res, next) => {
   try {
-    const applicant = await prisma.applicant.findUnique({ where: { id: req.params.id } });
+    const applicant = await prisma.applicant.findUnique({
+      where: { id: req.params.id },
+      include: { documents: { select: { docType: true } } },
+    });
     if (!applicant || applicant.isMerged) {
       return res.status(404).json({ message: 'Không tìm thấy hồ sơ thí sinh.' });
     }
@@ -989,12 +997,28 @@ router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
       return res.status(400).json({ message: 'Vui lòng nhập lý do cụ thể khi yêu cầu bổ sung giấy tờ hoặc đóng hồ sơ.' });
     }
 
+    // Bắt buộc: chỉ được đánh dấu tích xác nhận các mục đã có ảnh/tệp hồ sơ tải lên
+    let validatedChecklist = docChecklist;
+    if (docChecklist && typeof docChecklist === 'object') {
+      const uploadedTypes = new Set((applicant.documents || []).map((d) => d.docType));
+      const missingImageKeys = Object.entries(docChecklist)
+        .filter(([k, val]) => val === true && !uploadedTypes.has(k))
+        .map(([k]) => DOC_TYPE_LABELS[k] || k);
+
+      if (missingImageKeys.length > 0) {
+        return res.status(400).json({
+          message: `Chỉ được đánh dấu tích kiểm duyệt cho các mục đã có ảnh/tệp hồ sơ tải lên. Mục chưa có ảnh: ${missingImageKeys.join(', ')}.`,
+        });
+      }
+      validatedChecklist = docChecklist;
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       const app = await tx.applicant.update({
         where: { id: applicant.id },
         data: {
           status,
-          ...(docChecklist !== undefined ? { docChecklist } : {}),
+          ...(validatedChecklist !== undefined ? { docChecklist: validatedChecklist } : {}),
           reviewNote: reviewNote ? String(reviewNote).trim() : null,
           reviewedById: req.user.id,
           reviewedAt: new Date(),
@@ -1014,7 +1038,7 @@ router.patch('/:id/review', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
           fromStatus: applicant.status,
           toStatus: status,
           reason: reviewNote ? String(reviewNote).trim() : `Kiểm duyệt chuyển trạng thái sang ${STATUS_LABELS[status] || status}`,
-          metadata: { docChecklist },
+          metadata: { docChecklist: validatedChecklist },
         },
       });
 
@@ -1092,25 +1116,17 @@ router.post(
           saved.push(doc);
         }
 
-        // Tự động đánh dấu mục giấy tờ tương ứng trong checklist
-        const updatedChecklist = {
-          ...(applicant.docChecklist && typeof applicant.docChecklist === 'object'
-            ? applicant.docChecklist
-            : DEFAULT_DOC_CHECKLIST),
-          [docType]: true,
-        };
-
+        // Không tự động tích xác nhận kiểm duyệt khi mới tải ảnh — cán bộ kiểm duyệt sẽ xem ảnh rồi tự tích xác nhận
         const canAutoMoveSubmitted =
           markSubmitted && ['NEW', 'CONTACTING', 'INTERESTED', 'NEEDS_SUPPLEMENT'].includes(applicant.status);
         const nextStatus = canAutoMoveSubmitted ? 'DOCS_SUBMITTED' : applicant.status;
 
-        await tx.applicant.update({
-          where: { id: applicant.id },
-          data: {
-            docChecklist: updatedChecklist,
-            ...(canAutoMoveSubmitted ? { status: 'DOCS_SUBMITTED' } : {}),
-          },
-        });
+        if (canAutoMoveSubmitted) {
+          await tx.applicant.update({
+            where: { id: applicant.id },
+            data: { status: 'DOCS_SUBMITTED' },
+          });
+        }
 
         await tx.statusHistory.create({
           data: {
@@ -1170,7 +1186,7 @@ router.delete(
     try {
       const doc = await prisma.applicantDocument.findFirst({
         where: { id: req.params.docId, applicantId: req.params.id },
-        include: { applicant: { select: { id: true, assignedToId: true, status: true } } },
+        include: { applicant: { select: { id: true, assignedToId: true, status: true, docChecklist: true } } },
       });
       if (!doc) {
         return res.status(404).json({ message: 'Không tìm thấy tệp hồ sơ cần xóa.' });
@@ -1188,6 +1204,23 @@ router.delete(
 
       await prisma.$transaction(async (tx) => {
         await tx.applicantDocument.delete({ where: { id: doc.id } });
+
+        // Nếu không còn ảnh nào thuộc loại giấy tờ này thì tự bỏ tích xác nhận tương ứng
+        const remainingCount = await tx.applicantDocument.count({
+          where: { applicantId: doc.applicantId, docType: doc.docType },
+        });
+        if (remainingCount === 0 && doc.applicant.docChecklist?.[doc.docType]) {
+          await tx.applicant.update({
+            where: { id: doc.applicantId },
+            data: {
+              docChecklist: {
+                ...doc.applicant.docChecklist,
+                [doc.docType]: false,
+              },
+            },
+          });
+        }
+
         await tx.statusHistory.create({
           data: {
             applicantId: doc.applicantId,
