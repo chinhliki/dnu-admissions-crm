@@ -11,11 +11,10 @@ import {
   Legend,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { Download, RefreshCw, ChevronRight } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { STATUS_META } from '../utils/labels';
-import { StatusDot, DocProgressBadge } from '../components/StatusBadge';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
 
@@ -69,7 +68,6 @@ export default function DashboardPage() {
   const {
     kpi,
     funnel = [],
-    priorityApplicants = [],
     byStatus,
     byMajor,
     bySource,
@@ -201,112 +199,40 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Priority Queue + Conversion Funnel */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 panel overflow-hidden">
-          <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-800">Hồ sơ cần ưu tiên xử lý</h2>
-            <Link
-              to="/applicants?status=NEW"
-              className="text-xs font-medium text-dnu-navy hover:underline"
-            >
-              Xem hồ sơ mới →
-            </Link>
+      {/* Conversion Funnel */}
+      {funnel.length > 0 && (
+        <div className="panel p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <h2 className="text-sm font-semibold text-slate-800">Tiến độ chuyển đổi hồ sơ</h2>
+            <span className="text-xs text-slate-400">
+              Tỷ lệ tích lũy trên {kpi.totalApplicants} hồ sơ đang quản lý
+            </span>
           </div>
-          {priorityApplicants.length === 0 ? (
-            <div className="p-8 text-center text-[13px] text-slate-400">
-              Hiện không có hồ sơ mới hoặc hồ sơ cần bổ sung giấy tờ.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead className="bg-[#f9fafb] border-b border-slate-200 text-[11.5px] font-semibold text-slate-500">
-                  <tr>
-                    <th className="py-2 px-4 text-left">Thí sinh</th>
-                    <th className="py-2 px-3 text-left">Điện thoại</th>
-                    <th className="py-2 px-3 text-left">Mục HS</th>
-                    <th className="py-2 px-3 text-left">Trạng thái</th>
-                    <th className="py-2 px-4 text-right w-14" />
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {priorityApplicants.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-4">
-                        <Link
-                          to={`/applicants/${item.id}`}
-                          className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
-                        >
-                          {item.fullName}
-                        </Link>
-                        <div className="text-[11.5px] text-slate-400">
-                          {item.major?.name || item.code}
-                          {user?.role !== 'CONSULTANT' && item.assignedTo?.fullName
-                            ? ` · ${item.assignedTo.fullName}`
-                            : ''}
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 tabular-nums text-slate-700 font-medium">
-                        {item.phone}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <DocProgressBadge checklist={item.docChecklist} compact />
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <StatusDot status={item.status} />
-                      </td>
-                      <td className="py-2.5 px-4 text-right">
-                        <Link
-                          to={`/applicants/${item.id}`}
-                          className="inline-flex items-center text-xs font-medium text-dnu-navy hover:underline"
-                        >
-                          Mở <ChevronRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {/* Conversion Funnel */}
-        <div className="lg:col-span-5 panel p-5 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-800">Tiến độ chuyển đổi hồ sơ</h2>
-              <span className="text-xs text-slate-400">Tỷ lệ tích lũy</span>
-            </div>
-            <div className="space-y-4">
-              {funnel.map((step, idx) => (
-                <div key={step.key}>
-                  <div className="flex items-baseline justify-between text-[13px] mb-1.5">
-                    <span className="font-medium text-slate-700">
-                      {idx + 1}. {step.label}
-                    </span>
-                    <span className="tabular-nums">
-                      <strong className="text-slate-900 font-semibold">{step.count}</strong>
-                      <span className="text-xs text-slate-400 ml-1.5">({step.rate}%)</span>
-                    </span>
-                  </div>
-                  <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        idx === 3 ? 'bg-emerald-600' : 'bg-dnu-navy'
-                      }`}
-                      style={{ width: `${Math.max(step.count > 0 ? 4 : 0, step.rate)}%` }}
-                    />
-                  </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {funnel.map((step, idx) => (
+              <div key={step.key}>
+                <div className="flex items-baseline justify-between text-[13px] mb-1.5">
+                  <span className="font-medium text-slate-700">
+                    {idx + 1}. {step.label}
+                  </span>
+                  <span className="tabular-nums">
+                    <strong className="text-slate-900 font-semibold">{step.count}</strong>
+                    <span className="text-xs text-slate-400 ml-1">({step.rate}%)</span>
+                  </span>
                 </div>
-              ))}
-            </div>
-          </div>
-          <div className="mt-5 pt-3 border-t border-slate-100 text-[11.5px] text-slate-400">
-            Tính trên toàn bộ {kpi.totalApplicants} hồ sơ đang quản lý (không bao gồm hồ sơ đã gộp lưu trữ).
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      idx === 3 ? 'bg-emerald-600' : 'bg-dnu-navy'
+                    }`}
+                    style={{ width: `${Math.max(step.count > 0 ? 4 : 0, step.rate)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
