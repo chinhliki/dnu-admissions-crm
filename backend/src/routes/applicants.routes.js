@@ -446,10 +446,12 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
       include: {
         major: true,
         assignedTo: { select: { fullName: true } },
-        _count: { select: { careLogs: true } },
+        _count: { select: { careLogs: true, documents: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    const checklistKeys = Object.keys(DEFAULT_DOC_CHECKLIST);
 
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Danh_Sach_Ho_So');
@@ -464,8 +466,10 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
       { header: 'Trường THPT', key: 'highSchool', width: 24 },
       { header: 'Ngành quan tâm', key: 'major', width: 24 },
       { header: 'Nguồn', key: 'source', width: 16 },
-      { header: 'Mức độ', key: 'interest', width: 14 },
+      { header: 'Mức độ', key: 'interest', width: 16 },
       { header: 'Trạng thái hồ sơ', key: 'status', width: 22 },
+      { header: 'Mục HS đã nộp', key: 'docProgress', width: 15 },
+      { header: 'Tệp ảnh HS', key: 'docFiles', width: 12 },
       { header: 'Cán bộ phụ trách', key: 'consultant', width: 22 },
       { header: 'Lượt chăm sóc', key: 'careCount', width: 14 },
       { header: 'Ngày tiếp nhận', key: 'createdAt', width: 16 },
@@ -475,6 +479,8 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3A70' } };
 
     list.forEach((a, idx) => {
+      const ck = a.docChecklist && typeof a.docChecklist === 'object' ? a.docChecklist : {};
+      const submittedCount = checklistKeys.filter((k) => Boolean(ck[k])).length;
       ws.addRow({
         stt: idx + 1,
         code: a.code,
@@ -488,6 +494,8 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
         source: a.source,
         interest: INTEREST_LABELS[a.interestLevel] || a.interestLevel,
         status: STATUS_LABELS[a.status] || a.status,
+        docProgress: `${submittedCount}/${checklistKeys.length}`,
+        docFiles: a._count.documents,
         consultant: a.assignedTo ? a.assignedTo.fullName : 'Chưa phân công',
         careCount: a._count.careLogs,
         createdAt: a.createdAt.toISOString().slice(0, 10),

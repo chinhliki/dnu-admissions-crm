@@ -12,7 +12,7 @@ import {
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { STATUS_META, SOURCES, formatDate } from '../utils/labels';
-import { StatusDot, InterestTag } from '../components/StatusBadge';
+import { StatusDot, InterestTag, DocProgressBadge } from '../components/StatusBadge';
 
 export default function ApplicantsPage() {
   const { user } = useAuth();
@@ -439,6 +439,7 @@ export default function ApplicantsPage() {
                 <th className="py-2.5 px-4 text-left">Thí sinh</th>
                 <th className="py-2.5 px-3 text-left">Liên hệ</th>
                 <th className="py-2.5 px-3 text-left">Ngành / Nguồn</th>
+                <th className="py-2.5 px-3 text-left">Mục HS nộp</th>
                 <th className="py-2.5 px-3 text-left">Quan tâm</th>
                 <th className="py-2.5 px-3 text-left">Trạng thái</th>
                 <th className="py-2.5 px-3 text-left">Phụ trách</th>
@@ -448,13 +449,13 @@ export default function ApplicantsPage() {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     Đang tải danh sách...
                   </td>
                 </tr>
               ) : items.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-400">
+                  <td colSpan={8} className="py-10 text-center text-slate-400">
                     Không có hồ sơ phù hợp với bộ lọc hiện tại.
                   </td>
                 </tr>
@@ -488,8 +489,14 @@ export default function ApplicantsPage() {
                         <div className="text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
                         <div className="text-[11.5px] text-slate-400">
                           {a.source} · {a.careLogCount} lượt CS
-                          {a.documentCount > 0 ? ` · ${a.documentCount} ảnh HS` : ''}
                         </div>
+                      </td>
+
+                      <td className="py-2.5 px-3">
+                        <DocProgressBadge
+                          checklist={a.docChecklist}
+                          documentCount={a.documentCount || 0}
+                        />
                       </td>
 
                       <td className="py-2.5 px-3">

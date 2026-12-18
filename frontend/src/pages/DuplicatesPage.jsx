@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { GitMerge, RefreshCw } from 'lucide-react';
 import api from '../services/api';
 import { formatDate, formatDateTime } from '../utils/labels';
-import { StatusDot } from '../components/StatusBadge';
+import { StatusDot, DocProgressBadge } from '../components/StatusBadge';
 
 export default function DuplicatesPage() {
   const [tab, setTab] = useState('pending');
@@ -170,6 +170,7 @@ export default function DuplicatesPage() {
                             <th className="py-2 px-3 text-left">SĐT / CCCD</th>
                             <th className="py-2 px-3 text-left">Email</th>
                             <th className="py-2 px-3 text-left">Ngành / Nguồn</th>
+                            <th className="py-2 px-3 text-left">Mục HS</th>
                             <th className="py-2 px-3 text-left">Trạng thái</th>
                             <th className="py-2 px-3 text-left">Phụ trách</th>
                             <th className="py-2 px-4 text-right">Lượt CS</th>
@@ -231,6 +232,10 @@ export default function DuplicatesPage() {
                                 <td className="py-2.5 px-3">
                                   <div className="text-slate-800">{app.major?.name || '—'}</div>
                                   <div className="text-[11.5px] text-slate-400">{app.source}</div>
+                                </td>
+
+                                <td className="py-2.5 px-3">
+                                  <DocProgressBadge checklist={app.docChecklist} compact />
                                 </td>
 
                                 <td className="py-2.5 px-3">

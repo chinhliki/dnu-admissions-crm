@@ -55,12 +55,27 @@ export const SOURCES = [
 ];
 
 export const DOC_CHECKLIST_ITEMS = [
-  { key: 'phieuDangKy', label: 'Phiếu đăng ký thông tin thí sinh' },
-  { key: 'hocBa', label: 'Bản sao học bạ THPT' },
-  { key: 'cccd', label: 'Bản sao CCCD (2 mặt)' },
-  { key: 'anhThe', label: 'Ảnh thẻ cá nhân' },
-  { key: 'giayToKhac', label: 'Giấy tờ bổ sung khác (nếu có)' },
+  { key: 'phieuDangKy', label: 'Phiếu đăng ký thông tin thí sinh', short: 'Phiếu ĐK' },
+  { key: 'hocBa', label: 'Bản sao học bạ THPT', short: 'Học bạ' },
+  { key: 'cccd', label: 'Bản sao CCCD (2 mặt)', short: 'CCCD' },
+  { key: 'anhThe', label: 'Ảnh thẻ cá nhân', short: 'Ảnh thẻ' },
+  { key: 'giayToKhac', label: 'Giấy tờ bổ sung khác (nếu có)', short: 'Giấy tờ khác' },
 ];
+
+export function getDocProgress(docChecklist) {
+  const ck = docChecklist && typeof docChecklist === 'object' ? docChecklist : {};
+  const submittedItems = DOC_CHECKLIST_ITEMS.filter((item) => Boolean(ck[item.key]));
+  const missingItems = DOC_CHECKLIST_ITEMS.filter((item) => !ck[item.key]);
+  const total = DOC_CHECKLIST_ITEMS.length;
+  const submitted = submittedItems.length;
+  return {
+    submitted,
+    total,
+    pct: total > 0 ? Math.round((submitted / total) * 100) : 0,
+    submittedLabels: submittedItems.map((i) => i.short),
+    missingLabels: missingItems.map((i) => i.short),
+  };
+}
 
 export function formatDate(dt) {
   if (!dt) return '—';

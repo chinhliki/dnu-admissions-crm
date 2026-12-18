@@ -9,6 +9,7 @@ import {
   ACTION_META,
   SOURCES,
   DOC_CHECKLIST_ITEMS,
+  getDocProgress,
   formatDate,
   formatDateTime,
 } from '../utils/labels';
@@ -230,7 +231,10 @@ export default function ApplicantDetailPage() {
   }
 
   if (error) {
-    return (
+    const docProgress = getDocProgress(applicant.docChecklist);
+  const liveReviewProgress = getDocProgress(checklist);
+
+  return (
       <div className="panel p-6 space-y-3 border-rose-200 bg-rose-50/50 text-rose-700">
         <div className="font-medium text-sm">{error}</div>
         <Link to="/applicants" className="inline-flex items-center gap-1.5 text-xs font-medium underline">
@@ -239,6 +243,9 @@ export default function ApplicantDetailPage() {
       </div>
     );
   }
+
+  const docProgress = getDocProgress(applicant.docChecklist);
+  const liveReviewProgress = getDocProgress(checklist);
 
   return (
     <div className="space-y-4">
@@ -418,6 +425,28 @@ export default function ApplicantDetailPage() {
                 <dt className="text-slate-500 shrink-0">Kiểm duyệt bởi</dt>
                 <dd className="text-slate-800 text-right">{applicant.reviewedBy?.fullName || '—'}</dd>
               </div>
+              <div className="pt-2 border-t border-slate-100">
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="text-slate-500">Mục hồ sơ đã nộp</span>
+                  <span className="font-semibold text-slate-800 tabular-nums">
+                    {docProgress.submitted} / {docProgress.total} mục
+                    {applicant.documents?.length > 0 ? ` · ${applicant.documents.length} ảnh` : ''}
+                  </span>
+                </div>
+                <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      docProgress.submitted >= 4 ? 'bg-emerald-600' : 'bg-dnu-navy'
+                    }`}
+                    style={{ width: `${docProgress.pct}%` }}
+                  />
+                </div>
+                {docProgress.missingLabels.length > 0 && (
+                  <div className="text-[11px] text-slate-400 mt-1.5">
+                    Còn thiếu: {docProgress.missingLabels.join(', ')}
+                  </div>
+                )}
+              </div>
             </dl>
 
             {(applicant.interestedNote || applicant.reviewNote) && (
@@ -445,7 +474,7 @@ export default function ApplicantDetailPage() {
             {[
               { key: 'care', label: `Nhật ký chăm sóc (${applicant.careLogs?.length || 0})` },
               { key: 'documents', label: `Ảnh hồ sơ online (${applicant.documents?.length || 0})` },
-              { key: 'review', label: 'Kiểm duyệt hồ sơ' },
+              { key: 'review', label: `Kiểm duyệt hồ sơ (${docProgress.submitted}/${docProgress.total})` },
               { key: 'history', label: `Lịch sử thay đổi (${applicant.statusHistories?.length || 0})` },
             ].map((t) => (
               <button
@@ -585,6 +614,7 @@ export default function ApplicantDetailPage() {
               <DocumentUploaderSection
                 applicantId={applicant.id}
                 applicantStatus={applicant.status}
+                docChecklist={applicant.docChecklist}
                 documents={applicant.documents || []}
                 initialDocType={uploadDocType}
                 canUpload={canManageDocuments}
@@ -600,9 +630,20 @@ export default function ApplicantDetailPage() {
             {activeTab === 'review' && (
               <form onSubmit={handleReviewSubmit} className="space-y-5">
                 <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="text-xs font-semibold text-slate-700">
-                      Danh mục giấy tờ đối chiếu
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs font-semibold text-slate-700">
+                        Danh mục giấy tờ đối chiếu
+                      </span>
+                      <span
+                        className={`text-xs font-semibold px-2 py-0.5 rounded tabular-nums ${
+                          liveReviewProgress.submitted >= 4
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-700'
+                        }`}
+                      >
+                        Đã nộp {liveReviewProgress.submitted} / {liveReviewProgress.total} mục
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -612,11 +653,22 @@ export default function ApplicantDetailPage() {
                       Mở kho ảnh hồ sơ ({applicant.documents?.length || 0}) →
                     </button>
                   </div>
+                  <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        liveReviewProgress.submitted >= 4 ? 'bg-emerald-600' : 'bg-dnu-navy'
+                      }`}
+                      style={{ width: `${liveReviewProgress.pct}%` }}
+                    />
+                  </div>
                   <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
                     {DOC_CHECKLIST_ITEMS.map((item) => {
                       const typeDocs = (applicant.documents || []).filter((d) => d.docType === item.key);
                       const docCount = typeDocs.length;
-                      return (
+                      const docProgress = getDocProgress(applicant.docChecklist);
+  const liveReviewProgress = getDocProgress(checklist);
+
+  return (
                         <div
                           key={item.key}
                           className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[13px] hover:bg-slate-50/70"

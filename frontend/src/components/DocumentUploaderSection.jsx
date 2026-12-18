@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Upload, FileText, Trash2, Download, X, ZoomIn, Lock } from 'lucide-react';
+import { Upload, FileText, Trash2, Download, X, ZoomIn, Lock, Check } from 'lucide-react';
 import api from '../services/api';
-import { DOC_CHECKLIST_ITEMS, formatDateTime } from '../utils/labels';
+import { DOC_CHECKLIST_ITEMS, getDocProgress, formatDateTime } from '../utils/labels';
 
 function formatFileSize(bytes = 0) {
   if (bytes < 1024) return `${bytes} B`;
@@ -124,6 +124,7 @@ function SecureThumb({ applicantId, doc, onOpen }) {
 export default function DocumentUploaderSection({
   applicantId,
   applicantStatus,
+  docChecklist,
   documents = [],
   onUpdated,
   onOpenPreview,
@@ -216,9 +217,54 @@ export default function DocumentUploaderSection({
   const canMarkSubmitted = ['NEW', 'CONTACTING', 'INTERESTED', 'NEEDS_SUPPLEMENT'].includes(
     applicantStatus
   );
+  const progress = getDocProgress(docChecklist);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* Compact Submitted Items Summary Strip */}
+      <div className="border border-slate-200 rounded-md p-3.5 bg-white space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-slate-800">
+            Tiến độ nộp hồ sơ:{' '}
+            <span className={progress.submitted >= 4 ? 'text-emerald-700' : 'text-dnu-navy'}>
+              {progress.submitted} / {progress.total} mục đã nộp
+            </span>
+          </span>
+          <span className="text-slate-400 tabular-nums">
+            Tổng {documents.length} tệp ảnh / PDF đã tải lên
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {DOC_CHECKLIST_ITEMS.map((item) => {
+            const count = documents.filter((d) => d.docType === item.key).length;
+            const checked = Boolean(docChecklist?.[item.key]) || count > 0;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => canUpload && setDocType(item.key)}
+                className={`inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded border transition ${
+                  checked
+                    ? 'bg-emerald-50/80 border-emerald-200 text-emerald-800 font-medium'
+                    : 'bg-slate-50 border-slate-200 text-slate-500 hover:border-slate-300'
+                } ${canUpload ? 'cursor-pointer' : 'cursor-default'}`}
+                title={item.label}
+              >
+                {checked ? (
+                  <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                ) : (
+                  <span className="w-2 h-2 rounded-full bg-slate-300 shrink-0" />
+                )}
+                <span>{item.short}</span>
+                {count > 0 && (
+                  <span className="text-[10.5px] opacity-75 tabular-nums">({count})</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Upload Form (strictly shown only to authorized editors) */}
       {canUpload ? (
         <form
