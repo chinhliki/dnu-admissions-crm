@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STATUS_META, SOURCES, formatDate } from '../utils/labels';
+import { STATUS_META, SOURCES } from '../utils/labels';
 import { StatusDot, InterestTag, DocProgressBadge } from '../components/StatusBadge';
 
 export default function ApplicantsPage() {
@@ -33,19 +33,17 @@ export default function ApplicantsPage() {
     unassigned: searchParams.get('unassigned') || '',
     source: '',
     interestLevel: '',
-    overdueFollowUp: searchParams.get('overdueFollowUp') || '',
     sort: 'newest',
     page: 1,
   });
 
   // Sync URL query param changes (e.g. from Dashboard links)
   useEffect(() => {
-    const overdue = searchParams.get('overdueFollowUp') || '';
     const st = searchParams.get('status') || '';
     const un = searchParams.get('unassigned') || '';
     setFilters((f) => {
-      if (f.overdueFollowUp === overdue && f.status === st && f.unassigned === un) return f;
-      return { ...f, overdueFollowUp: overdue, status: st, unassigned: un, page: 1 };
+      if (f.status === st && f.unassigned === un) return f;
+      return { ...f, status: st, unassigned: un, page: 1 };
     });
   }, [searchParams]);
 
@@ -126,8 +124,7 @@ export default function ApplicantsPage() {
       filters.assignedToId ||
       filters.unassigned ||
       filters.source ||
-      filters.interestLevel ||
-      filters.overdueFollowUp
+      filters.interestLevel
   );
 
   const resetFilters = () => {
@@ -141,7 +138,6 @@ export default function ApplicantsPage() {
       unassigned: '',
       source: '',
       interestLevel: '',
-      overdueFollowUp: '',
       sort: 'newest',
       page: 1,
     });
@@ -150,21 +146,15 @@ export default function ApplicantsPage() {
   const applyQuickView = (preset) => {
     setSearchParams({});
     if (preset === 'all') {
-      setFilters((f) => ({ ...f, status: '', overdueFollowUp: '', unassigned: '', page: 1 }));
-    } else if (preset === 'overdue') {
-      setFilters((f) => ({ ...f, status: '', overdueFollowUp: 'true', unassigned: '', sort: 'followUp', page: 1 }));
+      setFilters((f) => ({ ...f, status: '', unassigned: '', page: 1 }));
     } else if (preset === 'unassigned') {
-      setFilters((f) => ({ ...f, status: '', overdueFollowUp: '', unassigned: 'true', assignedToId: '', page: 1 }));
+      setFilters((f) => ({ ...f, status: '', unassigned: 'true', assignedToId: '', page: 1 }));
     } else {
-      setFilters((f) => ({ ...f, status: preset, overdueFollowUp: '', unassigned: '', page: 1 }));
+      setFilters((f) => ({ ...f, status: preset, unassigned: '', page: 1 }));
     }
   };
 
-  const activePreset = filters.overdueFollowUp
-    ? 'overdue'
-    : filters.unassigned
-    ? 'unassigned'
-    : filters.status || 'all';
+  const activePreset = filters.unassigned ? 'unassigned' : filters.status || 'all';
 
   const handleCreate = async (e, allowDuplicate = false) => {
     if (e) e.preventDefault();
@@ -256,7 +246,6 @@ export default function ApplicantsPage() {
     { key: 'CONTACTING', label: 'Đang tư vấn' },
     { key: 'DOCS_SUBMITTED', label: 'Đã nộp hồ sơ' },
     { key: 'NEEDS_SUPPLEMENT', label: 'Cần bổ sung' },
-    { key: 'overdue', label: 'Quá hạn hẹn' },
     ...(canSeeAll ? [{ key: 'unassigned', label: 'Chưa phân công' }] : []),
   ];
 
@@ -415,7 +404,6 @@ export default function ApplicantsPage() {
             title="Sắp xếp danh sách"
           >
             <option value="newest">Mới nhất</option>
-            <option value="followUp">Hẹn gọi gần nhất</option>
             <option value="name">Tên A – Z</option>
             <option value="oldest">Cũ nhất</option>
           </select>
@@ -460,85 +448,69 @@ export default function ApplicantsPage() {
                   </td>
                 </tr>
               ) : (
-                items.map((a) => {
-                  const isOverdue =
-                    a.nextFollowUpAt &&
-                    new Date(a.nextFollowUpAt) <= new Date() &&
-                    !['ENROLLED', 'CLOSED'].includes(a.status);
-                  return (
-                    <tr key={a.id} className="hover:bg-slate-50/80 transition">
-                      <td className="py-2.5 px-4">
-                        <Link
-                          to={`/applicants/${a.id}`}
-                          className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
-                        >
-                          {a.fullName}
-                        </Link>
-                        <div className="text-[11.5px] text-slate-500 mt-0.5">
-                          <span className="font-mono text-slate-600">{a.code}</span>
-                          {a.highSchool ? ` · ${a.highSchool}` : ''}
-                        </div>
-                      </td>
+                items.map((a) => (
+                  <tr key={a.id} className="hover:bg-slate-50/80 transition">
+                    <td className="py-2.5 px-4">
+                      <Link
+                        to={`/applicants/${a.id}`}
+                        className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
+                      >
+                        {a.fullName}
+                      </Link>
+                      <div className="text-[11.5px] text-slate-500 mt-0.5">
+                        <span className="font-mono text-slate-600">{a.code}</span>
+                        {a.highSchool ? ` · ${a.highSchool}` : ''}
+                      </div>
+                    </td>
 
-                      <td className="py-2.5 px-3 tabular-nums">
-                        <div className="text-slate-800 font-medium">{a.phone}</div>
-                        <div className="text-[11.5px] text-slate-400">{a.cccd || 'Chưa có CCCD'}</div>
-                      </td>
+                    <td className="py-2.5 px-3 tabular-nums">
+                      <div className="text-slate-800 font-medium">{a.phone}</div>
+                      <div className="text-[11.5px] text-slate-400">{a.cccd || 'Chưa có CCCD'}</div>
+                    </td>
 
-                      <td className="py-2.5 px-3">
-                        <div className="text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
-                        <div className="text-[11.5px] text-slate-400">
-                          {a.source} · {a.careLogCount} lượt CS
-                        </div>
-                      </td>
+                    <td className="py-2.5 px-3">
+                      <div className="text-slate-800">{a.major?.name || 'Chưa chọn ngành'}</div>
+                      <div className="text-[11.5px] text-slate-400">
+                        {a.source} · {a.careLogCount} lượt CS
+                      </div>
+                    </td>
 
-                      <td className="py-2.5 px-3">
-                        <DocProgressBadge
-                          checklist={a.docChecklist}
-                          documentCount={a.documentCount || 0}
-                        />
-                      </td>
+                    <td className="py-2.5 px-3">
+                      <DocProgressBadge
+                        checklist={a.docChecklist}
+                        documentCount={a.documentCount || 0}
+                      />
+                    </td>
 
-                      <td className="py-2.5 px-3">
-                        <InterestTag level={a.interestLevel} />
-                      </td>
+                    <td className="py-2.5 px-3">
+                      <InterestTag level={a.interestLevel} />
+                    </td>
 
-                      <td className="py-2.5 px-3">
-                        <StatusDot status={a.status} />
-                      </td>
+                    <td className="py-2.5 px-3">
+                      <StatusDot status={a.status} />
+                    </td>
 
-                      <td className="py-2.5 px-3">
-                        <div className="text-[12.5px] text-slate-700">
-                          {a.assignedTo ? (
-                            a.assignedTo.fullName
-                          ) : (
-                            <span className="text-slate-400 italic">Chưa phân công</span>
-                          )}
-                        </div>
-                        {a.nextFollowUpAt && (
-                          <div
-                            className={`text-[11.5px] mt-0.5 tabular-nums ${
-                              isOverdue ? 'text-rose-600 font-medium' : 'text-slate-400'
-                            }`}
-                          >
-                            Hẹn: {formatDate(a.nextFollowUpAt)}
-                            {isOverdue ? ' (quá hạn)' : ''}
-                          </div>
+                    <td className="py-2.5 px-3">
+                      <div className="text-[12.5px] text-slate-700">
+                        {a.assignedTo ? (
+                          a.assignedTo.fullName
+                        ) : (
+                          <span className="text-slate-400 italic">Chưa phân công</span>
                         )}
-                      </td>
+                      </div>
+                    </td>
 
-                      <td className="py-2.5 px-4 text-right">
-                        <Link
-                          to={`/applicants/${a.id}`}
-                          className="inline-flex items-center gap-0.5 text-xs font-medium text-dnu-navy hover:underline"
-                        >
-                          Xem
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })
+                    <td className="py-2.5 px-4 text-right">
+                      <Link
+                        to={`/applicants/${a.id}`}
+                        className="inline-flex items-center gap-0.5 text-xs font-medium text-dnu-navy hover:underline"
+                      >
+                        Xem
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

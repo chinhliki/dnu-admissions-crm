@@ -38,7 +38,6 @@ export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [badges, setBadges] = useState({
     unassignedCount: 0,
-    overdueFollowUpCount: 0,
     duplicateGroupCount: 0,
   });
 
@@ -73,9 +72,6 @@ export default function Layout() {
       label: 'Hồ sơ thí sinh',
       icon: Users,
       roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'],
-      badge: badges.overdueFollowUpCount,
-      badgeTone: 'amber',
-      badgeTitle: 'Hồ sơ đến/quá hạn hẹn gọi',
     },
     {
       to: '/duplicates',

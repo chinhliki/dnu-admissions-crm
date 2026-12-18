@@ -14,8 +14,8 @@ import { Bar, Doughnut } from 'react-chartjs-2';
 import { Download, RefreshCw, ChevronRight } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STATUS_META, formatDate } from '../utils/labels';
-import { StatusDot } from '../components/StatusBadge';
+import { STATUS_META } from '../utils/labels';
+import { StatusDot, DocProgressBadge } from '../components/StatusBadge';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Title, Tooltip, Legend);
 
@@ -69,7 +69,7 @@ export default function DashboardPage() {
   const {
     kpi,
     funnel = [],
-    upcomingFollowUps = [],
+    priorityApplicants = [],
     byStatus,
     byMajor,
     bySource,
@@ -110,8 +110,6 @@ export default function DashboardPage() {
       },
     ],
   };
-
-  const now = new Date();
 
   return (
     <div className="space-y-5">
@@ -176,19 +174,19 @@ export default function DashboardPage() {
         </Link>
 
         <Link
-          to="/applicants?overdueFollowUp=true"
+          to="/applicants?status=NEEDS_SUPPLEMENT"
           className="p-4 hover:bg-slate-50/70 transition block"
         >
-          <div className="text-xs font-medium text-slate-500">Đến / quá hạn hẹn gọi</div>
+          <div className="text-xs font-medium text-slate-500">Cần bổ sung giấy tờ</div>
           <div
             className={`text-2xl font-semibold tabular-nums mt-1.5 ${
-              kpi.overdueFollowUpCount > 0 ? 'text-amber-600' : 'text-slate-900'
+              kpi.needsSupplementCount > 0 ? 'text-amber-600' : 'text-slate-900'
             }`}
           >
-            {kpi.overdueFollowUpCount}
+            {kpi.needsSupplementCount}
           </div>
           <div className="text-[11.5px] text-slate-400 mt-1">
-            Cần bổ sung giấy tờ: {kpi.needsSupplementCount}
+            Chờ thí sinh hoàn thiện hồ sơ
           </div>
         </Link>
 
@@ -203,21 +201,21 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Actionable Follow-up Queue + Conversion Funnel */}
+      {/* Priority Queue + Conversion Funnel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 panel overflow-hidden">
           <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-800">Lịch hẹn chăm sóc gần nhất</h2>
+            <h2 className="text-sm font-semibold text-slate-800">Hồ sơ cần ưu tiên xử lý</h2>
             <Link
-              to="/applicants?overdueFollowUp=true"
+              to="/applicants?status=NEW"
               className="text-xs font-medium text-dnu-navy hover:underline"
             >
-              Xem tất cả →
+              Xem hồ sơ mới →
             </Link>
           </div>
-          {upcomingFollowUps.length === 0 ? (
+          {priorityApplicants.length === 0 ? (
             <div className="p-8 text-center text-[13px] text-slate-400">
-              Chưa có lịch hẹn gọi lại nào đang mở.
+              Hiện không có hồ sơ mới hoặc hồ sơ cần bổ sung giấy tờ.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -226,57 +224,47 @@ export default function DashboardPage() {
                   <tr>
                     <th className="py-2 px-4 text-left">Thí sinh</th>
                     <th className="py-2 px-3 text-left">Điện thoại</th>
+                    <th className="py-2 px-3 text-left">Mục HS</th>
                     <th className="py-2 px-3 text-left">Trạng thái</th>
-                    <th className="py-2 px-3 text-left">Ngày hẹn</th>
                     <th className="py-2 px-4 text-right w-14" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {upcomingFollowUps.map((item) => {
-                    const isOverdue = new Date(item.nextFollowUpAt) <= now;
-                    return (
-                      <tr key={item.id} className="hover:bg-slate-50/70">
-                        <td className="py-2.5 px-4">
-                          <Link
-                            to={`/applicants/${item.id}`}
-                            className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
-                          >
-                            {item.fullName}
-                          </Link>
-                          <div className="text-[11.5px] text-slate-400">
-                            {item.major?.name || item.code}
-                            {user?.role !== 'CONSULTANT' && item.assignedTo?.fullName
-                              ? ` · ${item.assignedTo.fullName}`
-                              : ''}
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-3 tabular-nums text-slate-700 font-medium">
-                          {item.phone}
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <StatusDot status={item.status} />
-                        </td>
-                        <td className="py-2.5 px-3 tabular-nums">
-                          <span
-                            className={`text-xs ${
-                              isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-600'
-                            }`}
-                          >
-                            {formatDate(item.nextFollowUpAt)}
-                            {isOverdue ? ' (quá hạn)' : ''}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-4 text-right">
-                          <Link
-                            to={`/applicants/${item.id}`}
-                            className="inline-flex items-center text-xs font-medium text-dnu-navy hover:underline"
-                          >
-                            Gọi <ChevronRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {priorityApplicants.map((item) => (
+                    <tr key={item.id} className="hover:bg-slate-50/70">
+                      <td className="py-2.5 px-4">
+                        <Link
+                          to={`/applicants/${item.id}`}
+                          className="font-medium text-slate-900 hover:text-dnu-navy hover:underline block"
+                        >
+                          {item.fullName}
+                        </Link>
+                        <div className="text-[11.5px] text-slate-400">
+                          {item.major?.name || item.code}
+                          {user?.role !== 'CONSULTANT' && item.assignedTo?.fullName
+                            ? ` · ${item.assignedTo.fullName}`
+                            : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 tabular-nums text-slate-700 font-medium">
+                        {item.phone}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <DocProgressBadge checklist={item.docChecklist} compact />
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <StatusDot status={item.status} />
+                      </td>
+                      <td className="py-2.5 px-4 text-right">
+                        <Link
+                          to={`/applicants/${item.id}`}
+                          className="inline-flex items-center text-xs font-medium text-dnu-navy hover:underline"
+                        >
+                          Mở <ChevronRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

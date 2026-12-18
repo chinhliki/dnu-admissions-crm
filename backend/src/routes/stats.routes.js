@@ -60,7 +60,7 @@ router.get('/overview', async (req, res, next) => {
       majors,
       consultants,
       duplicateClusters,
-      upcomingFollowUps,
+      priorityApplicants,
     ] = await Promise.all([
       prisma.applicant.count({ where: scopeWhere }),
       prisma.applicant.count({ where: { ...scopeWhere, assignedToId: null } }),
@@ -108,10 +108,9 @@ router.get('/overview', async (req, res, next) => {
       prisma.applicant.findMany({
         where: {
           ...scopeWhere,
-          nextFollowUpAt: { not: null },
-          status: { notIn: ['ENROLLED', 'CLOSED'] },
+          status: { in: ['NEW', 'NEEDS_SUPPLEMENT'] },
         },
-        orderBy: { nextFollowUpAt: 'asc' },
+        orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
         take: 6,
         select: {
           id: true,
@@ -120,7 +119,8 @@ router.get('/overview', async (req, res, next) => {
           phone: true,
           status: true,
           interestLevel: true,
-          nextFollowUpAt: true,
+          docChecklist: true,
+          createdAt: true,
           major: { select: { name: true } },
           assignedTo: { select: { fullName: true } },
         },
@@ -212,7 +212,7 @@ router.get('/overview', async (req, res, next) => {
         { key: 'submitted', label: 'Đã nộp hồ sơ', count: submittedTotal, rate: pct(submittedTotal) },
         { key: 'approved', label: 'Đã duyệt / Nhập học', count: approvedOrEnrolledTotal, rate: pct(approvedOrEnrolledTotal) },
       ],
-      upcomingFollowUps,
+      priorityApplicants,
       byStatus,
       byMajor,
       bySource,

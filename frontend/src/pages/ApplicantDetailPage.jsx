@@ -37,7 +37,6 @@ export default function ApplicantDetailPage() {
     channel: 'CALL',
     outcome: 'Nghe máy - Quan tâm',
     note: '',
-    nextFollowUpAt: '',
     interestLevel: '',
     newStatus: '',
   });
@@ -183,7 +182,7 @@ export default function ApplicantDetailPage() {
       const payload = { ...careForm };
       if (!payload.newStatus) delete payload.newStatus;
       await api.post(`/applicants/${id}/care-logs`, payload);
-      setCareForm((f) => ({ ...f, note: '', nextFollowUpAt: '', newStatus: '' }));
+      setCareForm((f) => ({ ...f, note: '', newStatus: '' }));
       setFeedback({ type: 'success', text: 'Đã ghi nhận lượt chăm sóc.' });
       fetchDetail();
     } catch (err) {
@@ -416,12 +415,6 @@ export default function ApplicantDetailPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500 shrink-0">Hẹn gọi lại</dt>
-                <dd className="text-slate-800 tabular-nums text-right">
-                  {formatDate(applicant.nextFollowUpAt)}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
                 <dt className="text-slate-500 shrink-0">Kiểm duyệt bởi</dt>
                 <dd className="text-slate-800 text-right">{applicant.reviewedBy?.fullName || '—'}</dd>
               </div>
@@ -519,7 +512,7 @@ export default function ApplicantDetailPage() {
                         className="input-base py-1.5 text-[13px]"
                       >
                         <option>Nghe máy - Quan tâm</option>
-                        <option>Hẹn gọi lại</option>
+                        <option>Cần liên hệ lại</option>
                         <option>Không nghe máy</option>
                         <option>Đã gửi thông tin / Zalo</option>
                         <option>Nhắc bổ sung giấy tờ</option>
@@ -556,16 +549,7 @@ export default function ApplicantDetailPage() {
                       placeholder="Ghi ngắn gọn nội dung trao đổi với thí sinh hoặc phụ huynh..."
                       className="input-base text-[13px]"
                     />
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                      <label className="flex items-center gap-2 text-xs text-slate-600">
-                        <span>Hẹn gọi lại:</span>
-                        <input
-                          type="date"
-                          value={careForm.nextFollowUpAt}
-                          onChange={(e) => setCareForm({ ...careForm, nextFollowUpAt: e.target.value })}
-                          className="px-2.5 py-1 border border-slate-300 rounded-md bg-white text-xs text-slate-700"
-                        />
-                      </label>
+                    <div className="flex justify-end">
                       <button type="submit" disabled={careSaving} className="btn-primary text-xs py-1.5 px-3.5">
                         {careSaving ? 'Đang lưu...' : 'Lưu nhật ký'}
                       </button>
@@ -594,13 +578,8 @@ export default function ApplicantDetailPage() {
                           </span>
                         </div>
                         <p className="text-[13px] text-slate-700 mt-1 leading-relaxed">{log.note}</p>
-                        <div className="text-xs text-slate-400 mt-1.5 flex flex-wrap items-center gap-3">
+                        <div className="text-xs text-slate-400 mt-1.5">
                           <span>Cán bộ: {log.consultant?.fullName}</span>
-                          {log.nextFollowUpAt && (
-                            <span className="text-amber-700">
-                              Hẹn tiếp: {formatDate(log.nextFollowUpAt)}
-                            </span>
-                          )}
                         </div>
                       </div>
                     ))}
