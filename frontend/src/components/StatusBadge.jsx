@@ -22,7 +22,7 @@ export function InterestTag({ level }) {
 
 export function DocProgressBadge({
   checklist,
-  uploadedDocTypes = null,
+  uploadedDocTypes = [],
   documentCount = 0,
   compact = false,
 }) {

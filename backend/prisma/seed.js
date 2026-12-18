@@ -127,7 +127,7 @@ async function main() {
         majorId: majorCode ? majors[majorCode]?.id : null,
         assignedAt: rest.assignedToId ? new Date() : null,
         reviewedAt: rest.reviewedById ? new Date() : null,
-        docChecklist: rest.docChecklist || { phieuDangKy: false, hocBa: false, cccd: false, anhThe: false, giayToKhac: false },
+        docChecklist: { phieuDangKy: false, hocBa: false, cccd: false, anhThe: false, giayToKhac: false },
       },
     });
     createdApps[app.code] = app;

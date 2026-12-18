@@ -480,9 +480,8 @@ router.get('/excel/export', authorize('ADMIN', 'MANAGER', 'REVIEWER'), async (re
     ws.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F3A70' } };
 
     list.forEach((a, idx) => {
-      const ck = a.docChecklist && typeof a.docChecklist === 'object' ? a.docChecklist : {};
       const uploadedSet = new Set((a.documents || []).map((d) => d.docType));
-      const submittedCount = checklistKeys.filter((k) => uploadedSet.has(k) || Boolean(ck[k])).length;
+      const submittedCount = checklistKeys.filter((k) => uploadedSet.has(k)).length;
       ws.addRow({
         stt: idx + 1,
         code: a.code,

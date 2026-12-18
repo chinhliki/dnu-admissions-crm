@@ -476,11 +476,16 @@ export default function ApplicantsPage() {
                     </td>
 
                     <td className="py-2.5 px-3">
-                      <DocProgressBadge
-                        checklist={a.docChecklist}
-                        uploadedDocTypes={a.uploadedDocTypes}
-                        documentCount={a.documentCount || 0}
-                      />
+                      <Link
+                        to={`/applicants/${a.id}?tab=documents`}
+                        className="inline-block hover:opacity-80 transition"
+                      >
+                        <DocProgressBadge
+                          checklist={a.docChecklist}
+                          uploadedDocTypes={a.uploadedDocTypes || []}
+                          documentCount={a.documentCount || 0}
+                        />
+                      </Link>
                     </td>
 
                     <td className="py-2.5 px-3">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, AlertTriangle, Pencil, Trash2, X, Lock, ZoomIn } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -20,6 +20,7 @@ import DocumentPreviewModal from '../components/DocumentPreviewModal';
 export default function ApplicantDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuth();
 
   const [applicant, setApplicant] = useState(null);
@@ -28,7 +29,10 @@ export default function ApplicantDetailPage() {
   const [consultants, setConsultants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('care');
+  const initialTab = ['care', 'documents', 'review', 'history'].includes(searchParams.get('tab'))
+    ? searchParams.get('tab')
+    : 'care';
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [uploadDocType, setUploadDocType] = useState('cccd');
   const [previewDocId, setPreviewDocId] = useState(null);
 
@@ -72,7 +76,7 @@ export default function ApplicantDetailPage() {
     user?.role === 'REVIEWER'
       ? 'Chế độ kiểm duyệt: Bạn có thể bấm vào từng ảnh để phóng to, xoay và đối chiếu thông tin. Nếu ảnh mờ hoặc thiếu, hãy chuyển trạng thái sang "Cần bổ sung" để cán bộ tư vấn tải lại.'
       : isLockedForConsultant
-      ? 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học nên đã khóa tải lên/xóa ảnh đối với Cán bộ tư vấn. Liên hệ Quản lý tuyển sinh nếu cần cập nhật.'
+      ? 'Hồ sơ đã kiểm duyệt hợp lệ hoặc đã nhập học: Bạn vẫn có thể xem, phóng to và tải ảnh hồ sơ thí sinh đã nộp bên dưới (chỉ khóa thêm hoặc xóa ảnh).'
       : '';
 
   const fetchDetail = useCallback(async () => {
@@ -440,8 +444,18 @@ export default function ApplicantDetailPage() {
                 </div>
                 {docProgress.missingLabels.length > 0 && (
                   <div className="text-[11px] text-slate-400 mt-1.5">
-                    Còn thiếu: {docProgress.missingLabels.join(', ')}
+                    Chưa nộp: {docProgress.missingLabels.join(', ')}
                   </div>
+                )}
+                {applicant.documents?.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('documents')}
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-dnu-navy hover:underline"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    Xem ảnh hồ sơ thí sinh ({applicant.documents.length})
+                  </button>
                 )}
               </div>
             </dl>
