@@ -337,21 +337,46 @@ function runAdvisorBot({
   const qTokens = new Set(tokenizeVietnamese(queryText));
   const rawNorm = normalizeText(queryText);
 
-  // Xếp hạng 59 ngành theo độ khớp TF-IDF/từ khóa tính cách + sở thích + điều kiện điểm Bộ GD&ĐT/ĐH Đại Nam
+  // Xếp hạng 59 ngành theo độ khớp ngữ nghĩa (tên ngành, tính cách, sở thích) + điều kiện điểm Bộ GD&ĐT/ĐH Đại Nam
+  const genericDomainNoise = new Set([
+    'khoa', 'nganh', 'hoc', 'dai', 'nam', 'khoi', 'to', 'hop', 'diem', 'bong',
+    'phi', 'chinh', 'sach', 'ho', 'tro', 'sinh', 'vien', 'truong', 'khuyen', 'khich',
+    'tai', 'nang', 'tan', 'nhom', 'quan', 'ly', 'va', 'tu', 'van',
+  ]);
+  const qUsefulTokens = new Set([...qTokens].filter((t) => !genericDomainNoise.has(t)));
+
   const scoredMajors = majors.map((m) => {
-    const bagText = `${m.name} ${m.faculty} ${m.group?.name || ''} ${m.personalityTags || ''} ${m.combinations || ''} ${m.scholarshipPolicy || ''}`;
-    const mTokens = tokenizeVietnamese(bagText);
-    let overlap = 0;
+    const nameNorm = normalizeText(m.name);
+    const tagsNorm = normalizeText(m.personalityTags || '');
+    const bagText = `${m.name} ${m.faculty} ${m.group?.name || ''} ${m.personalityTags || ''} ${m.combinations || ''}`;
+    const mTokens = [...new Set(tokenizeVietnamese(bagText))];
+
+    let relevance = 0;
     const matchedTerms = [];
+
+    // 1. Khớp trực tiếp tên ngành trong câu hỏi của thí sinh (ưu tiên rất cao)
+    if (rawNorm && nameNorm.length >= 4 && rawNorm.includes(nameNorm)) {
+      relevance += 45;
+      matchedTerms.push(m.name);
+    }
+
+    // 2. Khớp các tag tính cách / từ khóa chuyên ngành
+    const tagList = (m.personalityTags || '').split(/[,;/|]+/).map((s) => s.trim()).filter(Boolean);
+    for (const tag of tagList) {
+      const tNorm = normalizeText(tag);
+      if (tNorm.length >= 2 && rawNorm.includes(tNorm)) {
+        relevance += 14;
+        matchedTerms.push(tag);
+      }
+    }
+
+    // 3. Khớp n-gram (ưu tiên bigram chuyên ngành) loại trừ từ chung chung
     mTokens.forEach((t) => {
-      if (qTokens.has(t)) {
-        overlap += t.includes('_') ? 2.5 : 1.2;
+      if (qUsefulTokens.has(t)) {
+        relevance += t.includes('_') ? 7.5 : 2.5;
         matchedTerms.push(t.replace(/_/g, ' '));
       }
     });
-    if (rawNorm && normalizeText(m.name).split(' ').some((w) => w.length > 2 && rawNorm.includes(w))) {
-      overlap += 3.0;
-    }
 
     const eligibility = evaluateAdmissionEligibility({
       major: m,
@@ -361,11 +386,11 @@ function runAdvisorBot({
       priorityObject,
     });
 
-    // Ưu tiên ngành đạt điều kiện Bộ GD&ĐT và điểm ĐH Đại Nam nếu thí sinh đã cung cấp điểm
-    let fitScore = overlap * 12;
+    // 4. Điểm cộng/trừ theo điều kiện Bộ GD&ĐT & ĐH Đại Nam (không làm chìm ngành thí sinh đích danh hỏi)
+    let rawRank = relevance;
     if (scoreTohop > 0 || gpaGrade12 > 0) {
-      if (eligibility.overallEligible) fitScore += 28;
-      else fitScore -= 18;
+      if (eligibility.overallEligible) rawRank += 8;
+      else rawRank -= 4;
     }
 
     return {
@@ -377,14 +402,22 @@ function runAdvisorBot({
       combinations: m.combinations,
       tuitionPerTerm: m.tuitionPerTerm,
       scholarshipPolicy: m.scholarshipPolicy,
-      fitScore: Math.round(Math.max(10, Math.min(99, 45 + fitScore))),
+      _rawRank: rawRank,
+      _relevance: relevance,
       matchedTerms: [...new Set(matchedTerms)].slice(0, 4),
       eligibility,
     };
   });
 
-  scoredMajors.sort((a, b) => b.fitScore - a.fitScore);
-  const topMajors = scoredMajors.slice(0, 5);
+  scoredMajors.sort((a, b) => b._rawRank - a._rawRank || b._relevance - a._relevance);
+  const maxRank = Math.max(10, scoredMajors[0]?._rawRank || 10);
+  const topMajors = scoredMajors.slice(0, 5).map(({ _rawRank, _relevance, ...rest }, idx) => {
+    const scaled = Math.round(52 + Math.min(47, (Math.max(0, _rawRank) / maxRank) * 45) - idx * 2);
+    return {
+      ...rest,
+      fitScore: Math.max(35, Math.min(99, scaled)),
+    };
+  });
 
   const qc = analyzeConsultationQC({ text: message, roundNumber: currentRound });
   const best = topMajors[0];
