@@ -1,14 +1,21 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, AlertTriangle, Pencil, Trash2, X, Lock, ZoomIn } from 'lucide-react';
+import { ArrowLeft, AlertTriangle, Pencil, Trash2, X, Lock, ZoomIn, Mic, MicOff } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import {
   STATUS_META,
   CHANNEL_META,
   ACTION_META,
+  ROUND_META,
+  QC_LABEL_META,
+  REGIONS,
+  PRIORITY_AREAS,
+  PERSONALITY_STYLES,
   SOURCES,
   DOC_CHECKLIST_ITEMS,
+  isAnyManager,
+  canReviewRole,
   getDocProgress,
   formatDate,
   formatDateTime,
@@ -39,12 +46,16 @@ export default function ApplicantDetailPage() {
   // Care Log form
   const [careForm, setCareForm] = useState({
     channel: 'CALL',
+    roundNumber: 1,
     outcome: 'Nghe máy - Quan tâm',
     note: '',
+    transcript: '',
     interestLevel: '',
     newStatus: '',
   });
   const [careSaving, setCareSaving] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const voiceRef = useRef(null);
 
   // Review form
   const [reviewStatus, setReviewStatus] = useState('DOCS_SUBMITTED');
@@ -63,9 +74,9 @@ export default function ApplicantDetailPage() {
 
   const [feedback, setFeedback] = useState({ type: '', text: '' });
 
-  const canCare = ['ADMIN', 'MANAGER', 'CONSULTANT'].includes(user?.role);
-  const canReview = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
-  const canManage = ['ADMIN', 'MANAGER'].includes(user?.role);
+  const canCare = isAnyManager(user?.role) || user?.role === 'CONSULTANT';
+  const canReview = canReviewRole(user?.role);
+  const canManage = isAnyManager(user?.role);
   const isLockedForConsultant =
     user?.role === 'CONSULTANT' && ['APPROVED', 'ENROLLED'].includes(applicant?.status);
   const canEditApplicant =
@@ -96,7 +107,12 @@ export default function ApplicantDetailPage() {
         sanitizedCk[item.key] = Boolean(rawCk[item.key]) && uploadedTypes.has(item.key);
       });
       setChecklist(sanitizedCk);
-      setCareForm((f) => ({ ...f, interestLevel: data.interestLevel, newStatus: '' }));
+      setCareForm((f) => ({
+        ...f,
+        roundNumber: data.currentRound || 1,
+        interestLevel: data.interestLevel,
+        newStatus: '',
+      }));
     } catch (err) {
       setError(err.response?.data?.message || 'Không thể tải thông tin hồ sơ.');
     } finally {
@@ -128,8 +144,21 @@ export default function ApplicantDetailPage() {
       phone: applicant.phone || '',
       cccd: applicant.cccd || '',
       email: applicant.email || '',
+      region: applicant.region || '',
       province: applicant.province || '',
       highSchool: applicant.highSchool || '',
+      priorityArea: applicant.priorityArea || '',
+      scoreTohop: applicant.scoreTohop ?? '',
+      gpaGrade12: applicant.gpaGrade12 ?? '',
+      fatherName: applicant.fatherName || '',
+      fatherPhone: applicant.fatherPhone || '',
+      fatherJob: applicant.fatherJob || '',
+      motherName: applicant.motherName || '',
+      motherPhone: applicant.motherPhone || '',
+      motherJob: applicant.motherJob || '',
+      personalityStyle: applicant.personalityStyle || '',
+      hobbies: applicant.hobbies || '',
+      currentRound: applicant.currentRound || 1,
       majorId: applicant.majorId || '',
       source: applicant.source || 'Nhập trực tiếp',
       interestedNote: applicant.interestedNote || '',
@@ -184,6 +213,32 @@ export default function ApplicantDetailPage() {
     }
   };
 
+  const toggleCareVoice = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert('Trình duyệt không hỗ trợ thu âm Web Speech API (khuyên dùng Chrome/Edge).');
+      return;
+    }
+    if (recordingVoice && voiceRef.current) {
+      voiceRef.current.stop();
+      setRecordingVoice(false);
+      return;
+    }
+    const rec = new SpeechRecognition();
+    rec.lang = 'vi-VN';
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.onresult = (event) => {
+      const text = event.results[event.results.length - 1][0].transcript;
+      setCareForm((prev) => ({ ...prev, transcript: `${prev.transcript} ${text}`.trim() }));
+    };
+    rec.onend = () => setRecordingVoice(false);
+    rec.onerror = () => setRecordingVoice(false);
+    voiceRef.current = rec;
+    setRecordingVoice(true);
+    rec.start();
+  };
+
   const handleAddCareLog = async (e) => {
     e.preventDefault();
     setCareSaving(true);
@@ -191,9 +246,15 @@ export default function ApplicantDetailPage() {
     try {
       const payload = { ...careForm };
       if (!payload.newStatus) delete payload.newStatus;
-      await api.post(`/applicants/${id}/care-logs`, payload);
-      setCareForm((f) => ({ ...f, note: '', newStatus: '' }));
-      setFeedback({ type: 'success', text: 'Đã ghi nhận lượt chăm sóc.' });
+      const res = await api.post(`/applicants/${id}/care-logs`, payload);
+      const qc = res.data.qcAnalysis;
+      setCareForm((f) => ({ ...f, note: '', transcript: '', newStatus: '' }));
+      setFeedback({
+        type: 'success',
+        text: qc
+          ? `Đã lưu nhật ký Vòng ${careForm.roundNumber} · AI QC: ${qc.qcScore}/100 (${qc.qcIssueTitle}) · Dự đoán nộp HS: ${qc.submitProbability}%.`
+          : 'Đã ghi nhận lượt chăm sóc.',
+      });
       fetchDetail();
     } catch (err) {
       setFeedback({ type: 'error', text: err.response?.data?.message || 'Không thể lưu nhật ký chăm sóc.' });
@@ -379,15 +440,86 @@ export default function ApplicantDetailPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-slate-500 shrink-0">Tỉnh / TP</dt>
-                <dd className="text-slate-800 text-right">{applicant.province || '—'}</dd>
+                <dt className="text-slate-500 shrink-0">Tỉnh / Vùng</dt>
+                <dd className="text-slate-800 text-right">
+                  {applicant.province || '—'}
+                  {applicant.region ? ` (${applicant.region})` : ''}
+                </dd>
               </div>
               <div className="flex justify-between gap-3">
                 <dt className="text-slate-500 shrink-0">Trường THPT</dt>
                 <dd className="text-slate-800 text-right">{applicant.highSchool || '—'}</dd>
               </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-slate-500 shrink-0">Điểm TH / GPA 12</dt>
+                <dd className="text-slate-800 tabular-nums text-right">
+                  {applicant.scoreTohop ?? '—'}đ / {applicant.gpaGrade12 ?? '—'}
+                  {applicant.priorityArea ? ` · ${applicant.priorityArea}` : ''}
+                </dd>
+              </div>
+              {applicant.scholarshipTier && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-slate-500 shrink-0">Học bổng dự kiến</dt>
+                  <dd className="text-emerald-700 font-medium text-right">{applicant.scholarshipTier}</dd>
+                </div>
+              )}
+              {(applicant.fatherName || applicant.motherName) && (
+                <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Gia đình (Bố &amp; Mẹ)
+                  </div>
+                  {applicant.fatherName && (
+                    <div className="text-slate-700">
+                      Bố: <strong>{applicant.fatherName}</strong>
+                      {applicant.fatherPhone ? ` · ${applicant.fatherPhone}` : ''}
+                      {applicant.fatherJob ? ` (${applicant.fatherJob})` : ''}
+                    </div>
+                  )}
+                  {applicant.motherName && (
+                    <div className="text-slate-700">
+                      Mẹ: <strong>{applicant.motherName}</strong>
+                      {applicant.motherPhone ? ` · ${applicant.motherPhone}` : ''}
+                      {applicant.motherJob ? ` (${applicant.motherJob})` : ''}
+                    </div>
+                  )}
+                </div>
+              )}
+              {(applicant.personalityStyle || applicant.hobbies) && (
+                <div className="pt-2 border-t border-slate-100 space-y-1 text-xs">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Tính cách &amp; Sở thích
+                  </div>
+                  {applicant.personalityStyle && <div className="text-slate-700">{applicant.personalityStyle}</div>}
+                  {applicant.hobbies && <div className="text-slate-500">{applicant.hobbies}</div>}
+                </div>
+              )}
             </dl>
           </div>
+
+          {applicant.qcScore !== null && applicant.qcScore !== undefined && (
+            <div className="p-5 bg-[#fafbfd]">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-dnu-navy">
+                  AI QC Tư vấn (TF-IDF)
+                </span>
+                <span className="text-xs font-bold text-dnu-navy tabular-nums">
+                  {Math.round(applicant.qcScore)}/100 · Chốt: {Math.round(applicant.predictedSubmitProb || 0)}%
+                </span>
+              </div>
+              {applicant.qcIssueLabel && (
+                <span
+                  className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded mb-2 ${
+                    QC_LABEL_META[applicant.qcIssueLabel]?.cls || 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {QC_LABEL_META[applicant.qcIssueLabel]?.label || applicant.qcIssueLabel}
+                </span>
+              )}
+              {applicant.aiNextAction && (
+                <p className="text-xs text-slate-600 leading-relaxed">{applicant.aiNextAction}</p>
+              )}
+            </div>
+          )}
 
           <div className="p-5">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-3">
@@ -511,12 +643,38 @@ export default function ApplicantDetailPage() {
                     onSubmit={handleAddCareLog}
                     className="bg-[#f9fafb] border border-slate-200 rounded-md p-4 space-y-3"
                   >
-                    <div className="text-xs font-semibold text-slate-700">Thêm lượt chăm sóc</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-xs font-semibold text-slate-700">
+                        Thêm lượt chăm sóc (AI tự chấm điểm QC &amp; gợi ý)
+                      </div>
+                      <button
+                        type="button"
+                        onClick={toggleCareVoice}
+                        className={`inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded border transition ${
+                          recordingVoice
+                            ? 'bg-rose-50 border-rose-300 text-rose-700 font-medium'
+                            : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        {recordingVoice ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                        {recordingVoice ? 'Dừng thu Voice' : 'Thu âm Voice'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                      <select
+                        value={careForm.roundNumber}
+                        onChange={(e) => setCareForm({ ...careForm, roundNumber: Number(e.target.value) })}
+                        className="input-base py-1.5 text-[12.5px]"
+                      >
+                        <option value={1}>Vòng 1: Làm quen</option>
+                        <option value={2}>Vòng 2: 3 Phân</option>
+                        <option value={3}>Vòng 3: 7 Chốt</option>
+                        <option value={4}>Vòng 4: Nhập học</option>
+                      </select>
                       <select
                         value={careForm.channel}
                         onChange={(e) => setCareForm({ ...careForm, channel: e.target.value })}
-                        className="input-base py-1.5 text-[13px]"
+                        className="input-base py-1.5 text-[12.5px]"
                       >
                         {Object.entries(CHANNEL_META).map(([k, v]) => (
                           <option key={k} value={k}>
@@ -527,7 +685,7 @@ export default function ApplicantDetailPage() {
                       <select
                         value={careForm.outcome}
                         onChange={(e) => setCareForm({ ...careForm, outcome: e.target.value })}
-                        className="input-base py-1.5 text-[13px]"
+                        className="input-base py-1.5 text-[12.5px]"
                       >
                         <option>Nghe máy - Quan tâm</option>
                         <option>Cần liên hệ lại</option>
@@ -540,17 +698,16 @@ export default function ApplicantDetailPage() {
                       <select
                         value={careForm.interestLevel}
                         onChange={(e) => setCareForm({ ...careForm, interestLevel: e.target.value })}
-                        className="input-base py-1.5 text-[13px]"
+                        className="input-base py-1.5 text-[12.5px]"
                       >
-                        <option value="HOT">Quan tâm: Cao (Data nóng)</option>
+                        <option value="HOT">Quan tâm: Cao (Nóng)</option>
                         <option value="WARM">Quan tâm: Trung bình</option>
                         <option value="COLD">Quan tâm: Thấp</option>
                       </select>
                       <select
                         value={careForm.newStatus}
                         onChange={(e) => setCareForm({ ...careForm, newStatus: e.target.value })}
-                        className="input-base py-1.5 text-[13px]"
-                        title="Cập nhật trạng thái sau lượt chăm sóc"
+                        className="input-base py-1.5 text-[12.5px]"
                       >
                         <option value="">Trạng thái: Giữ nguyên</option>
                         <option value="CONTACTING">→ Đang tư vấn</option>
@@ -564,12 +721,19 @@ export default function ApplicantDetailPage() {
                       rows={2}
                       value={careForm.note}
                       onChange={(e) => setCareForm({ ...careForm, note: e.target.value })}
-                      placeholder="Ghi ngắn gọn nội dung trao đổi với thí sinh hoặc phụ huynh..."
+                      placeholder="Ghi ngắn gọn nội dung trao đổi với thí sinh / phụ huynh..."
                       className="input-base text-[13px]"
+                    />
+                    <textarea
+                      rows={2}
+                      value={careForm.transcript}
+                      onChange={(e) => setCareForm({ ...careForm, transcript: e.target.value })}
+                      placeholder="Bản ghi hội thoại / tin nhắn / Voice transcript (tùy chọn – AI NLP dùng chấm QC tư vấn)..."
+                      className="input-base text-xs"
                     />
                     <div className="flex justify-end">
                       <button type="submit" disabled={careSaving} className="btn-primary text-xs py-1.5 px-3.5">
-                        {careSaving ? 'Đang lưu...' : 'Lưu nhật ký'}
+                        {careSaving ? 'Đang lưu & chấm AI QC...' : 'Lưu nhật ký & Chấm QC'}
                       </button>
                     </div>
                   </form>
@@ -585,17 +749,42 @@ export default function ApplicantDetailPage() {
                       <div key={log.id} className="relative">
                         <span className="absolute -left-[25px] top-1.5 w-2.5 h-2.5 rounded-full bg-white border-2 border-dnu-navy" />
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <div className="flex items-center gap-2 text-[13px]">
+                          <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
                             <span className="font-semibold text-slate-900">{log.outcome}</span>
-                            <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
                               {CHANNEL_META[log.channel] || log.channel}
                             </span>
+                            {log.roundNumber && (
+                              <span
+                                className={`text-[11px] px-1.5 py-0.5 rounded font-medium ${
+                                  ROUND_META[log.roundNumber]?.cls || 'bg-slate-100 text-slate-600'
+                                }`}
+                              >
+                                {ROUND_META[log.roundNumber]?.short || `V${log.roundNumber}`}
+                              </span>
+                            )}
+                            {log.qcScore !== null && log.qcScore !== undefined && (
+                              <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#edf2f8] text-dnu-navy">
+                                AI QC: {Math.round(log.qcScore)}đ
+                              </span>
+                            )}
                           </div>
                           <span className="text-xs text-slate-400 tabular-nums">
                             {formatDateTime(log.createdAt)}
                           </span>
                         </div>
                         <p className="text-[13px] text-slate-700 mt-1 leading-relaxed">{log.note}</p>
+                        {log.transcript && (
+                          <p className="text-xs text-slate-500 mt-1 bg-slate-50 border border-slate-200/70 rounded px-2.5 py-1.5 italic">
+                            Hội thoại/Voice: &ldquo;{log.transcript}&rdquo;
+                          </p>
+                        )}
+                        {log.qcAnalysis?.recommendation && (
+                          <div className="text-xs text-dnu-navy bg-[#f4f7fb] border-l-2 border-dnu-navy px-2.5 py-1.5 mt-1.5 rounded-r">
+                            <strong>Gợi ý AI QC ({QC_LABEL_META[log.qcIssueLabel]?.label || log.qcIssueLabel}):</strong>{' '}
+                            {log.qcAnalysis.recommendation}
+                          </div>
+                        )}
                         <div className="text-xs text-slate-400 mt-1.5">
                           <span>Cán bộ: {log.consultant?.fullName}</span>
                         </div>
@@ -953,6 +1142,60 @@ export default function ApplicantDetailPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Vùng miền / Khu vực ưu tiên</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <select value={editForm.region || ''} onChange={(e) => setEditForm({ ...editForm, region: e.target.value })} className="input-base px-2">
+                      <option value="">-- Vùng --</option>
+                      {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                    <select value={editForm.priorityArea || ''} onChange={(e) => setEditForm({ ...editForm, priorityArea: e.target.value })} className="input-base px-2">
+                      <option value="">-- KV --</option>
+                      {PRIORITY_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Điểm tổ hợp 3 môn / GPA 12</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input type="number" step="0.25" min="0" max="30" placeholder="Điểm TH" value={editForm.scoreTohop ?? ''} onChange={(e) => setEditForm({ ...editForm, scoreTohop: e.target.value })} className="input-base px-2" />
+                    <input type="number" step="0.1" min="0" max="10" placeholder="GPA 12" value={editForm.gpaGrade12 ?? ''} onChange={(e) => setEditForm({ ...editForm, gpaGrade12: e.target.value })} className="input-base px-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Bố (Họ tên / SĐT)</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input placeholder="Họ tên bố" value={editForm.fatherName || ''} onChange={(e) => setEditForm({ ...editForm, fatherName: e.target.value })} className="input-base px-2" />
+                    <input placeholder="SĐT bố" value={editForm.fatherPhone || ''} onChange={(e) => setEditForm({ ...editForm, fatherPhone: e.target.value })} className="input-base px-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Mẹ (Họ tên / SĐT)</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input placeholder="Họ tên mẹ" value={editForm.motherName || ''} onChange={(e) => setEditForm({ ...editForm, motherName: e.target.value })} className="input-base px-2" />
+                    <input placeholder="SĐT mẹ" value={editForm.motherPhone || ''} onChange={(e) => setEditForm({ ...editForm, motherPhone: e.target.value })} className="input-base px-2" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Tính cách / Phong cách</label>
+                  <select value={editForm.personalityStyle || ''} onChange={(e) => setEditForm({ ...editForm, personalityStyle: e.target.value })} className="input-base">
+                    <option value="">-- Chọn phong cách --</option>
+                    {PERSONALITY_STYLES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Vòng CRM hiện tại</label>
+                  <select value={editForm.currentRound || 1} onChange={(e) => setEditForm({ ...editForm, currentRound: Number(e.target.value) })} className="input-base">
+                    <option value={1}>Vòng 1: Làm quen</option>
+                    <option value={2}>Vòng 2: 3 Phân</option>
+                    <option value={3}>Vòng 3: 7 Chốt</option>
+                    <option value={4}>Vòng 4: Nhập học</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Sở thích yêu thích</label>
+                  <input value={editForm.hobbies || ''} onChange={(e) => setEditForm({ ...editForm, hobbies: e.target.value })} className="input-base" placeholder="Lập trình, chăm sóc sức khỏe, kinh doanh..." />
                 </div>
               </div>
 

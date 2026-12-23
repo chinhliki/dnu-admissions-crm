@@ -1,22 +1,39 @@
 const express = require('express');
 const prisma = require('../config/prisma');
 const { authenticate, authorize } = require('../middlewares/auth');
+const { ALL_MANAGERS } = require('../utils/rbac');
 
 const router = express.Router();
 router.use(authenticate);
 
-// GET /api/majors
+// GET /api/majors - Danh mục 59 ngành học kèm Khối ngành, tổ hợp, điểm Bộ GD&ĐT/ĐH Đại Nam & học bổng
 router.get('/', async (req, res, next) => {
   try {
+    const { groupCode, q } = req.query;
+    const where = {};
+    if (groupCode) where.group = { code: groupCode };
+    if (q && String(q).trim()) {
+      const term = String(q).trim();
+      where.OR = [
+        { code: { contains: term, mode: 'insensitive' } },
+        { name: { contains: term, mode: 'insensitive' } },
+        { faculty: { contains: term, mode: 'insensitive' } },
+        { combinations: { contains: term, mode: 'insensitive' } },
+      ];
+    }
+
     const majors = await prisma.major.findMany({
-      orderBy: [{ code: 'asc' }],
+      where,
+      orderBy: [{ groupId: 'asc' }, { code: 'asc' }],
       include: {
+        group: { select: { id: true, code: true, name: true, parentLevel2: true, parentLevel2Name: true } },
         _count: {
           select: { applicants: { where: { isMerged: false } } },
         },
       },
     });
     res.json({
+      total: majors.length,
       data: majors.map((m) => ({
         ...m,
         applicantCount: m._count.applicants,
@@ -29,9 +46,22 @@ router.get('/', async (req, res, next) => {
 });
 
 // POST /api/majors
-router.post('/', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.post('/', authorize(ALL_MANAGERS), async (req, res, next) => {
   try {
-    const { code, name, faculty, quota } = req.body || {};
+    const {
+      code,
+      name,
+      faculty,
+      quota,
+      groupId,
+      combinations,
+      minScoreMoet,
+      minScoreDnu,
+      minHocBaDnu,
+      tuitionPerTerm,
+      scholarshipPolicy,
+      personalityTags,
+    } = req.body || {};
     if (!code || !name || !faculty) {
       return res.status(400).json({ message: 'Vui lòng nhập đầy đủ mã ngành, tên ngành và khoa quản lý.' });
     }
@@ -41,6 +71,14 @@ router.post('/', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
         name: String(name).trim(),
         faculty: String(faculty).trim(),
         quota: Number(quota) || 0,
+        groupId: groupId || null,
+        combinations: combinations ? String(combinations).trim() : null,
+        minScoreMoet: minScoreMoet !== undefined ? Number(minScoreMoet) : 15.0,
+        minScoreDnu: minScoreDnu !== undefined ? Number(minScoreDnu) : 17.0,
+        minHocBaDnu: minHocBaDnu !== undefined ? Number(minHocBaDnu) : 18.0,
+        tuitionPerTerm: tuitionPerTerm !== undefined ? Number(tuitionPerTerm) : 14.0,
+        scholarshipPolicy: scholarshipPolicy ? String(scholarshipPolicy).trim() : null,
+        personalityTags: personalityTags ? String(personalityTags).trim() : null,
       },
     });
     res.status(201).json({ data: created });
@@ -53,9 +91,23 @@ router.post('/', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
 });
 
 // PUT /api/majors/:id
-router.put('/:id', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
+router.put('/:id', authorize(ALL_MANAGERS), async (req, res, next) => {
   try {
-    const { code, name, faculty, quota, isActive } = req.body || {};
+    const {
+      code,
+      name,
+      faculty,
+      quota,
+      groupId,
+      combinations,
+      minScoreMoet,
+      minScoreDnu,
+      minHocBaDnu,
+      tuitionPerTerm,
+      scholarshipPolicy,
+      personalityTags,
+      isActive,
+    } = req.body || {};
     const updated = await prisma.major.update({
       where: { id: req.params.id },
       data: {
@@ -63,6 +115,14 @@ router.put('/:id', authorize('ADMIN', 'MANAGER'), async (req, res, next) => {
         ...(name !== undefined ? { name: String(name).trim() } : {}),
         ...(faculty !== undefined ? { faculty: String(faculty).trim() } : {}),
         ...(quota !== undefined ? { quota: Number(quota) || 0 } : {}),
+        ...(groupId !== undefined ? { groupId: groupId || null } : {}),
+        ...(combinations !== undefined ? { combinations: combinations ? String(combinations).trim() : null } : {}),
+        ...(minScoreMoet !== undefined ? { minScoreMoet: Number(minScoreMoet) } : {}),
+        ...(minScoreDnu !== undefined ? { minScoreDnu: Number(minScoreDnu) } : {}),
+        ...(minHocBaDnu !== undefined ? { minHocBaDnu: Number(minHocBaDnu) } : {}),
+        ...(tuitionPerTerm !== undefined ? { tuitionPerTerm: Number(tuitionPerTerm) } : {}),
+        ...(scholarshipPolicy !== undefined ? { scholarshipPolicy: scholarshipPolicy ? String(scholarshipPolicy).trim() : null } : {}),
+        ...(personalityTags !== undefined ? { personalityTags: personalityTags ? String(personalityTags).trim() : null } : {}),
         ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
       },
     });

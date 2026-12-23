@@ -1,8 +1,11 @@
 const ROLE_LABELS = {
-  ADMIN: 'Quản trị viên',
-  MANAGER: 'Quản lý tuyển sinh',
-  CONSULTANT: 'Cán bộ tư vấn',
-  REVIEWER: 'Cán bộ kiểm duyệt',
+  ADMIN: 'IT – Quản trị hệ thống',
+  MANAGER_L3: 'QL Cấp 3 – Quản lý chung',
+  MANAGER_L2: 'QL Cấp 2 – Liên khối ngành',
+  MANAGER_L1: 'QL Cấp 1 – Khối ngành',
+  MANAGER: 'QL Cấp 3 – Quản lý chung',
+  CONSULTANT: 'TVT – Tư vấn tuyển sinh',
+  REVIEWER: 'QC – Kiểm duyệt & Chất lượng',
 };
 
 const STATUS_LABELS = {

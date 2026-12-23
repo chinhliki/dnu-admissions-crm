@@ -27,12 +27,48 @@ async function findPotentialDuplicates({ normalizedPhone, normalizedCccd, normal
 }
 
 /**
- * Quét toàn bộ CSDL tìm các cụm hồ sơ trùng lặp bằng thuật toán Union-Find
- * theo SĐT chuẩn hóa, CCCD chuẩn hóa và Email chuẩn hóa.
+ * Quét toàn bộ CSDL tìm các cụm hồ sơ trùng lặp bằng tiền lọc SQL GROUP BY + thuật toán Union-Find
+ * (Tối ưu cho quy mô 10.000+ hồ sơ: chỉ nạp các bản ghi có trùng lặp thực sự thay vì quét toàn bảng).
  */
-async function findDuplicateClusters() {
+async function findDuplicateClusters(scopeWhere = { isMerged: false }) {
+  const baseWhere = { ...scopeWhere, isMerged: false };
+
+  const [dupPhones, dupCccds, dupEmails] = await Promise.all([
+    prisma.applicant.groupBy({
+      by: ['normalizedPhone'],
+      where: { ...baseWhere, normalizedPhone: { not: '' } },
+      _count: { id: true },
+      having: { id: { _count: { gt: 1 } } },
+    }),
+    prisma.applicant.groupBy({
+      by: ['normalizedCccd'],
+      where: { ...baseWhere, normalizedCccd: { not: null } },
+      _count: { id: true },
+      having: { id: { _count: { gt: 1 } } },
+    }),
+    prisma.applicant.groupBy({
+      by: ['normalizedEmail'],
+      where: { ...baseWhere, normalizedEmail: { not: null } },
+      _count: { id: true },
+      having: { id: { _count: { gt: 1 } } },
+    }),
+  ]);
+
+  const phoneList = dupPhones.map((x) => x.normalizedPhone).filter(Boolean);
+  const cccdList = dupCccds.map((x) => x.normalizedCccd).filter(Boolean);
+  const emailList = dupEmails.map((x) => x.normalizedEmail).filter(Boolean);
+
+  if (phoneList.length === 0 && cccdList.length === 0 && emailList.length === 0) {
+    return [];
+  }
+
+  const orConds = [];
+  if (phoneList.length > 0) orConds.push({ normalizedPhone: { in: phoneList } });
+  if (cccdList.length > 0) orConds.push({ normalizedCccd: { in: cccdList } });
+  if (emailList.length > 0) orConds.push({ normalizedEmail: { in: emailList } });
+
   const applicants = await prisma.applicant.findMany({
-    where: { isMerged: false },
+    where: { ...baseWhere, OR: orConds },
     include: {
       major: { select: { id: true, code: true, name: true } },
       assignedTo: { select: { id: true, fullName: true } },

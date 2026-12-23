@@ -16,6 +16,7 @@ router.post('/login', async (req, res, next) => {
 
     const user = await prisma.user.findUnique({
       where: { email: String(email).trim().toLowerCase() },
+      include: { majorGroup: { select: { id: true, code: true, name: true } } },
     });
 
     if (!user || !user.isActive) {
@@ -41,6 +42,10 @@ router.post('/login', async (req, res, next) => {
         fullName: user.fullName,
         phone: user.phone,
         role: user.role,
+        department: user.department,
+        majorGroupId: user.majorGroupId,
+        majorGroup: user.majorGroup,
+        managedGroupCodes: user.managedGroupCodes,
       },
     });
   } catch (err) {

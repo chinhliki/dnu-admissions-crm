@@ -20,6 +20,10 @@ async function authenticate(req, res, next) {
         fullName: true,
         phone: true,
         role: true,
+        department: true,
+        majorGroupId: true,
+        majorGroup: { select: { id: true, code: true, name: true } },
+        managedGroupCodes: true,
         isActive: true,
       },
     });
@@ -36,14 +40,15 @@ async function authenticate(req, res, next) {
 }
 
 function authorize(...allowedRoles) {
+  const flatRoles = allowedRoles.flat();
   return (req, res, next) => {
     if (!req.user) {
       return res.status(401).json({ message: 'Chưa xác thực người dùng.' });
     }
-    if (!allowedRoles.includes(req.user.role)) {
+    if (!flatRoles.includes(req.user.role)) {
       return res.status(403).json({
         message: 'Bạn không có quyền thực hiện chức năng này.',
-        requiredRoles: allowedRoles,
+        requiredRoles: flatRoles,
         currentRole: req.user.role,
       });
     }

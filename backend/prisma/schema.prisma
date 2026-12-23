@@ -8,10 +8,13 @@ datasource db {
 }
 
 enum Role {
-  ADMIN
-  MANAGER
-  CONSULTANT
-  REVIEWER
+  ADMIN       // Phòng IT - Quản trị hệ thống
+  MANAGER_L3  // QL Cấp 3 - Quản lý chung toàn trường
+  MANAGER_L2  // QL Cấp 2 - Quản lý liên khối ngành
+  MANAGER_L1  // QL Cấp 1 - Quản lý theo 01 khối ngành
+  MANAGER     // Tương thích ngược (quyền tương đương QL Cấp 3)
+  CONSULTANT  // TVT - Tư vấn tuyển sinh
+  REVIEWER    // Bộ phận QC & Kiểm duyệt hồ sơ
 }
 
 enum ApplicantStatus {
@@ -40,17 +43,34 @@ enum CareChannel {
   OTHER
 }
 
+model MajorGroup {
+  id               String   @id @default(uuid())
+  code             String   @unique
+  name             String
+  parentLevel2     String?
+  parentLevel2Name String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  majors Major[]
+  users  User[]
+}
+
 model User {
-  id             String    @id @default(uuid())
-  email          String    @unique
-  passwordHash   String
-  fullName       String
-  phone          String?
-  role           Role      @default(CONSULTANT)
-  isActive       Boolean   @default(true)
-  lastAssignedAt DateTime?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  id                String      @id @default(uuid())
+  email             String      @unique
+  passwordHash      String
+  fullName          String
+  phone             String?
+  role              Role        @default(CONSULTANT)
+  department        String?
+  majorGroupId      String?
+  majorGroup        MajorGroup? @relation(fields: [majorGroupId], references: [id], onDelete: SetNull)
+  managedGroupCodes Json?
+  isActive          Boolean     @default(true)
+  lastAssignedAt    DateTime?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   assignedApplicants Applicant[]         @relation("AssignedConsultant")
   reviewedApplicants Applicant[]         @relation("ApplicantReviewer")
@@ -59,18 +79,42 @@ model User {
   uploadedDocuments  ApplicantDocument[]
 
   @@index([role, isActive])
+  @@index([majorGroupId])
 }
 
 model Major {
-  id         String      @id @default(uuid())
-  code       String      @unique
-  name       String
-  faculty    String
-  quota      Int         @default(0)
-  isActive   Boolean     @default(true)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  applicants Applicant[]
+  id                String      @id @default(uuid())
+  code              String      @unique
+  name              String
+  faculty           String
+  quota             Int         @default(0)
+  groupId           String?
+  group             MajorGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  combinations      String?
+  minScoreMoet      Float?      @default(15.0)
+  minScoreDnu       Float?      @default(17.0)
+  minHocBaDnu       Float?      @default(18.0)
+  tuitionPerTerm    Float?      @default(14.0)
+  scholarshipPolicy String?
+  personalityTags   String?
+  isActive          Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  applicants        Applicant[]
+
+  @@index([groupId])
+}
+
+model RoundConfig {
+  id                  String   @id @default(uuid())
+  roundNumber         Int      @unique
+  code                String   @unique
+  name                String
+  shortLabel          String
+  targetConversionPct Float    @default(30.0)
+  minPassScore        Float    @default(65.0)
+  description         String?
+  updatedAt           DateTime @updatedAt
 }
 
 model Applicant {
@@ -78,6 +122,7 @@ model Applicant {
   code            String          @unique
   fullName        String
   dob             DateTime?
+  birthYear       Int?            @default(2009)
   gender          String?
   phone           String
   normalizedPhone String
@@ -85,12 +130,41 @@ model Applicant {
   normalizedCccd  String?
   email           String?
   normalizedEmail String?
+  region          String?
   province        String?
   highSchool      String?
+  priorityArea    String?
+  priorityObject  String?
   source          String          @default("Nhập trực tiếp")
   majorId         String?
   major           Major?          @relation(fields: [majorId], references: [id], onDelete: SetNull)
   interestedNote  String?
+
+  // Điểm số & tổ hợp xét tuyển theo Bộ GD&ĐT và ĐH Đại Nam
+  examCombination String?
+  scoreTohop      Float?
+  gpaGrade12      Float?
+  scholarshipTier String?
+
+  // Thông tin gia đình (bố & mẹ) phục vụ tư vấn & chốt hồ sơ
+  fatherName  String?
+  fatherPhone String?
+  fatherJob   String?
+  motherName  String?
+  motherPhone String?
+  motherJob   String?
+
+  // Phong cách, tính cách, sở thích phục vụ Bot AI tư vấn chọn ngành
+  personalityStyle String?
+  hobbies          String?
+
+  // Vòng CRM & AI QC tư vấn
+  currentRound        Int     @default(1)
+  roundScore          Float?
+  qcScore             Float?
+  qcIssueLabel        String?
+  aiNextAction        String?
+  predictedSubmitProb Float?
 
   status         ApplicantStatus @default(NEW)
   interestLevel  InterestLevel   @default(HOT)
@@ -122,6 +196,8 @@ model Applicant {
   @@index([assignedToId, isMerged])
   @@index([majorId, isMerged])
   @@index([isMerged, createdAt])
+  @@index([currentRound, isMerged])
+  @@index([region, isMerged])
 }
 
 model CareLog {
@@ -131,8 +207,13 @@ model CareLog {
   consultantId   String
   consultant     User        @relation(fields: [consultantId], references: [id], onDelete: Restrict)
   channel        CareChannel @default(CALL)
+  roundNumber    Int         @default(1)
   outcome        String
   note           String
+  transcript     String?
+  qcScore        Float?
+  qcIssueLabel   String?
+  qcAnalysis     Json?
   nextFollowUpAt DateTime?
   createdAt      DateTime    @default(now())
 

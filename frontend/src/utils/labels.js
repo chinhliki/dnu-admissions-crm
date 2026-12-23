@@ -1,8 +1,43 @@
 export const ROLE_META = {
-  ADMIN: { label: 'Quản trị viên', short: 'Quản trị' },
-  MANAGER: { label: 'Quản lý tuyển sinh', short: 'Quản lý' },
-  CONSULTANT: { label: 'Cán bộ tư vấn', short: 'Tư vấn' },
-  REVIEWER: { label: 'Cán bộ kiểm duyệt', short: 'Kiểm duyệt' },
+  ADMIN: { label: 'IT – Quản trị hệ thống', short: 'IT Hệ thống' },
+  MANAGER_L3: { label: 'QL Cấp 3 – Quản lý chung', short: 'QL Cấp 3' },
+  MANAGER_L2: { label: 'QL Cấp 2 – Liên khối ngành', short: 'QL Cấp 2' },
+  MANAGER_L1: { label: 'QL Cấp 1 – Khối ngành', short: 'QL Cấp 1' },
+  MANAGER: { label: 'QL Cấp 3 – Quản lý chung', short: 'QL Cấp 3' },
+  CONSULTANT: { label: 'TVT – Tư vấn tuyển sinh', short: 'Tư vấn (TVT)' },
+  REVIEWER: { label: 'QC – Kiểm duyệt & Chất lượng', short: 'QC & Duyệt' },
+};
+
+export const ALL_MANAGER_ROLES = ['ADMIN', 'MANAGER', 'MANAGER_L3', 'MANAGER_L2', 'MANAGER_L1'];
+export const TOP_MANAGER_ROLES = ['ADMIN', 'MANAGER', 'MANAGER_L3'];
+export const REVIEW_ALLOWED_ROLES = ['ADMIN', 'MANAGER', 'MANAGER_L3', 'MANAGER_L2', 'MANAGER_L1', 'REVIEWER'];
+
+export function isAnyManager(role) {
+  return ALL_MANAGER_ROLES.includes(role);
+}
+
+export function isTopManager(role) {
+  return TOP_MANAGER_ROLES.includes(role);
+}
+
+export function canReviewRole(role) {
+  return REVIEW_ALLOWED_ROLES.includes(role);
+}
+
+export const ROUND_META = {
+  1: { short: 'V1 · Làm quen', label: 'Vòng 1: Làm quen & Khám phá', cls: 'bg-slate-100 text-slate-700' },
+  2: { short: 'V2 · 3 Phân', label: 'Vòng 2: 3 Phân (Ngành – Điểm – Học bổng)', cls: 'bg-blue-50 text-dnu-navy' },
+  3: { short: 'V3 · 7 Chốt', label: 'Vòng 3: 7 Chốt & Nộp hồ sơ', cls: 'bg-amber-50 text-amber-800' },
+  4: { short: 'V4 · Nhập học', label: 'Vòng 4: Duyệt & Nhập học', cls: 'bg-emerald-50 text-emerald-700' },
+};
+
+export const QC_LABEL_META = {
+  OK_DAT_CHUAN: { label: 'Đạt chuẩn QC', cls: 'bg-emerald-50 text-emerald-700' },
+  LO_HOC_PHI: { label: 'Lo học phí', cls: 'bg-amber-50 text-amber-800' },
+  PHU_HUYNH_PHAN_DOI: { label: 'Phụ huynh băn khoăn', cls: 'bg-orange-50 text-orange-800' },
+  THIEU_DIEM_SAN_BO: { label: 'Thiếu sàn Bộ GD&ĐT', cls: 'bg-rose-50 text-rose-700' },
+  TVT_THIEU_3_PHAN: { label: 'TVT thiếu 3 Phân', cls: 'bg-rose-50 text-rose-700' },
+  CHUA_CHOT_DUOC_HO_SO: { label: 'Chưa chốt nộp HS', cls: 'bg-slate-100 text-slate-700' },
 };
 
 export const STATUS_META = {
@@ -23,7 +58,7 @@ export const INTEREST_META = {
 };
 
 export const CHANNEL_META = {
-  CALL: 'Gọi điện',
+  CALL: 'Gọi điện (Voice)',
   ZALO: 'Zalo',
   SMS: 'SMS',
   EMAIL: 'Email',
@@ -47,11 +82,29 @@ export const ACTION_META = {
 export const SOURCES = [
   'Cổng trực tuyến',
   'Facebook Ads',
+  'TikTok Ads',
   'Tư vấn THPT',
   'Hotline',
+  'Zalo OA',
   'Import Excel',
   'Trực tiếp',
   'Nhập trực tiếp',
+  'Giới thiệu',
+];
+
+export const REGIONS = ['Miền Bắc', 'Miền Trung', 'Miền Nam'];
+export const PRIORITY_AREAS = ['KV1', 'KV2-NT', 'KV2', 'KV3'];
+export const PRIORITY_OBJECTS = ['Không', 'UT1', 'UT2'];
+export const PERSONALITY_STYLES = [
+  'Hướng ngoại - Năng động',
+  'Logic - Phân tích',
+  'Sáng tạo - Công nghệ',
+  'Sáng tạo - Truyền thông',
+  'Tận tâm - Chăm sóc',
+  'Quản lý - Dẫn dắt',
+  'Kỷ luật - Chính xác',
+  'Giao tiếp - Thấu hiểu',
+  'Lập luận - Tranh biện',
 ];
 
 export const DOC_CHECKLIST_ITEMS = [

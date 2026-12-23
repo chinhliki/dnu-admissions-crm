@@ -5,10 +5,12 @@ import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../services/api';
 
 const SAMPLE_ACCOUNTS = [
-  { label: 'Quản lý tuyển sinh', email: 'quanly@dainam.edu.vn' },
-  { label: 'Cán bộ tư vấn', email: 'tuvan1@dainam.edu.vn' },
-  { label: 'Cán bộ kiểm duyệt', email: 'duyethoso@dainam.edu.vn' },
-  { label: 'Quản trị hệ thống', email: 'admin@dainam.edu.vn' },
+  { label: 'QL Cấp 3 – Quản lý chung', email: 'quanly@dainam.edu.vn' },
+  { label: 'QL Cấp 2 – Sức khỏe & Công nghệ', email: 'ql.cap2.khoia@dainam.edu.vn' },
+  { label: 'QL Cấp 1 – Khối Sức khỏe', email: 'ql.cap1.suckhoe@dainam.edu.vn' },
+  { label: 'TVT – Tư vấn tuyển sinh', email: 'tuvan1@dainam.edu.vn' },
+  { label: 'QC – Kiểm duyệt & Chất lượng', email: 'duyethoso@dainam.edu.vn' },
+  { label: 'IT – Quản trị hệ thống', email: 'admin@dainam.edu.vn' },
 ];
 
 export default function LoginPage() {

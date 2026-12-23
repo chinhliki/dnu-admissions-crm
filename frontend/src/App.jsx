@@ -9,10 +9,18 @@ import ApplicantDetailPage from './pages/ApplicantDetailPage';
 import DuplicatesPage from './pages/DuplicatesPage';
 import AssignmentsPage from './pages/AssignmentsPage';
 import AdminPage from './pages/AdminPage';
+import AiAssistantPage from './pages/AiAssistantPage';
+import { ALL_MANAGER_ROLES, REVIEW_ALLOWED_ROLES } from './utils/labels';
 
 function PrivateRoute({ children, roles }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-sm text-slate-400 bg-[#f5f6f8]">Đang tải...</div>;
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400 bg-[#f5f6f8]">
+        Đang tải...
+      </div>
+    );
+  }
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/dashboard" replace />;
   return children;
@@ -36,10 +44,11 @@ export default function App() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="applicants" element={<ApplicantsPage />} />
             <Route path="applicants/:id" element={<ApplicantDetailPage />} />
+            <Route path="ai-assistant" element={<AiAssistantPage />} />
             <Route
               path="duplicates"
               element={
-                <PrivateRoute roles={['ADMIN', 'MANAGER', 'REVIEWER']}>
+                <PrivateRoute roles={REVIEW_ALLOWED_ROLES}>
                   <DuplicatesPage />
                 </PrivateRoute>
               }
@@ -47,7 +56,7 @@ export default function App() {
             <Route
               path="assignments"
               element={
-                <PrivateRoute roles={['ADMIN', 'MANAGER']}>
+                <PrivateRoute roles={ALL_MANAGER_ROLES}>
                   <AssignmentsPage />
                 </PrivateRoute>
               }
@@ -55,7 +64,7 @@ export default function App() {
             <Route
               path="admin"
               element={
-                <PrivateRoute roles={['ADMIN', 'MANAGER']}>
+                <PrivateRoute roles={ALL_MANAGER_ROLES}>
                   <AdminPage />
                 </PrivateRoute>
               }

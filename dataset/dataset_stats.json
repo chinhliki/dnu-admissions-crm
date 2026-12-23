@@ -1,0 +1,36 @@
+{
+  "totalRecords": 10000,
+  "birthYear": 2009,
+  "totalMajors": 59,
+  "totalMajorGroups": 4,
+  "byRegion": {
+    "Miền Nam": 1269,
+    "Miền Bắc": 6192,
+    "Miền Trung": 2539
+  },
+  "byMajorGroup": {
+    "Khối Kỹ thuật – Công nghệ": 2936,
+    "Khối Sức khỏe": 1619,
+    "Khối Kinh tế – Kinh doanh": 3042,
+    "Khối Ngôn ngữ – Luật – Xã hội": 2403
+  },
+  "byRound": {
+    "1": 1525,
+    "2": 2451,
+    "3": 4688,
+    "4": 1336
+  },
+  "byQcLabel": {
+    "LO_HOC_PHI": 1795,
+    "OK_DAT_CHUAN": 3355,
+    "TVT_THIEU_3_PHAN": 1534,
+    "PHU_HUYNH_PHAN_DOI": 1543,
+    "CHUA_CHOT_DUOC_HO_SO": 1523,
+    "THIEU_DIEM_SAN_BO": 250
+  },
+  "submittedCount": 3355,
+  "submittedRatePct": 33.55,
+  "moetPassedCount": 9750,
+  "duplicateInjectedCount": 241,
+  "moetPassedRatePct": 97.5
+}

@@ -9,6 +9,7 @@ const usersRoutes = require('./routes/users.routes');
 const majorsRoutes = require('./routes/majors.routes');
 const applicantsRoutes = require('./routes/applicants.routes');
 const statsRoutes = require('./routes/stats.routes');
+const aiRoutes = require('./routes/ai.routes');
 
 const app = express();
 
@@ -58,6 +59,7 @@ app.use('/api/users', usersRoutes);
 app.use('/api/majors', majorsRoutes);
 app.use('/api/applicants', applicantsRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/ai', aiRoutes);
 
 // 404 handler
 app.use((req, res) => {

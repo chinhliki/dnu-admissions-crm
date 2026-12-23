@@ -5,6 +5,7 @@ import {
   Users,
   GitMerge,
   UserCheck,
+  Bot,
   Settings,
   LogOut,
   KeyRound,
@@ -13,15 +14,16 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import { ROLE_META } from '../utils/labels';
+import { ROLE_META, ALL_MANAGER_ROLES, REVIEW_ALLOWED_ROLES } from '../utils/labels';
 
 const PAGE_TITLES = [
-  { prefix: '/dashboard', title: 'Tổng quan tuyển sinh' },
+  { prefix: '/dashboard', title: 'Tổng quan & Báo cáo tháng' },
   { prefix: '/applicants/', title: 'Chi tiết hồ sơ thí sinh' },
-  { prefix: '/applicants', title: 'Hồ sơ thí sinh' },
+  { prefix: '/applicants', title: 'Hồ sơ thí sinh 2k9' },
+  { prefix: '/ai-assistant', title: 'Bot AI Tư vấn & QC NLP' },
   { prefix: '/duplicates', title: 'Rà soát trùng lặp' },
   { prefix: '/assignments', title: 'Phân công tư vấn' },
-  { prefix: '/admin', title: 'Quản trị hệ thống' },
+  { prefix: '/admin', title: 'Phòng ban & 59 Ngành học' },
 ];
 
 function getInitials(name = '') {
@@ -60,24 +62,17 @@ export default function Layout() {
     };
   }, [location.pathname]);
 
+  const allRoles = [...REVIEW_ALLOWED_ROLES, 'CONSULTANT'];
+
   const primaryNav = [
-    {
-      to: '/dashboard',
-      label: 'Tổng quan',
-      icon: BarChart3,
-      roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'],
-    },
-    {
-      to: '/applicants',
-      label: 'Hồ sơ thí sinh',
-      icon: Users,
-      roles: ['ADMIN', 'MANAGER', 'CONSULTANT', 'REVIEWER'],
-    },
+    { to: '/dashboard', label: 'Tổng quan', icon: BarChart3, roles: allRoles },
+    { to: '/applicants', label: 'Hồ sơ thí sinh', icon: Users, roles: allRoles },
+    { to: '/ai-assistant', label: 'Bot AI & QC tư vấn', icon: Bot, roles: allRoles },
     {
       to: '/duplicates',
       label: 'Rà soát trùng lặp',
       icon: GitMerge,
-      roles: ['ADMIN', 'MANAGER', 'REVIEWER'],
+      roles: REVIEW_ALLOWED_ROLES,
       badge: badges.duplicateGroupCount,
       badgeTone: 'orange',
       badgeTitle: 'Nhóm hồ sơ nghi trùng',
@@ -86,7 +81,7 @@ export default function Layout() {
       to: '/assignments',
       label: 'Phân công tư vấn',
       icon: UserCheck,
-      roles: ['ADMIN', 'MANAGER'],
+      roles: ALL_MANAGER_ROLES,
       badge: badges.unassignedCount,
       badgeTone: 'slate',
       badgeTitle: 'Hồ sơ chưa phân công',
@@ -94,7 +89,7 @@ export default function Layout() {
   ].filter((item) => item.roles.includes(user?.role));
 
   const systemNav = [
-    { to: '/admin', label: 'Tài khoản & Ngành học', icon: Settings, roles: ['ADMIN', 'MANAGER'] },
+    { to: '/admin', label: 'Phòng ban & 59 Ngành', icon: Settings, roles: ALL_MANAGER_ROLES },
   ].filter((item) => item.roles.includes(user?.role));
 
   const roleMeta = ROLE_META[user?.role] || { label: user?.role || '' };
@@ -134,7 +129,6 @@ export default function Layout() {
 
   const badgeToneClass = {
     orange: 'bg-orange-50 text-dnu-orange border border-orange-200/80',
-    amber: 'bg-amber-50 text-amber-700 border border-amber-200/80',
     slate: 'bg-slate-100 text-slate-600',
   };
 
@@ -195,7 +189,7 @@ export default function Layout() {
           <div className="text-[13px] font-bold text-dnu-navy leading-tight truncate">
             Phòng Tuyển sinh
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5 truncate">Quản lý hồ sơ</div>
+          <div className="text-[11px] text-slate-500 mt-0.5 truncate">CRM · AI NLP 2k9</div>
         </div>
       </div>
 
@@ -218,8 +212,12 @@ export default function Layout() {
       </nav>
 
       <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70">
-        <div className="text-[11px] font-medium text-slate-600">Trường Đại học Đại Nam</div>
-        <div className="text-[11px] text-slate-400 mt-0.5">Kỳ tuyển sinh 2026</div>
+        <div className="text-[11px] font-medium text-slate-600 truncate">
+          {user?.department || 'Phòng Tuyển sinh ĐH Đại Nam'}
+        </div>
+        <div className="text-[11px] text-slate-400 mt-0.5">
+          {user?.majorGroup?.name ? `Khối: ${user.majorGroup.name}` : 'Kỳ tuyển sinh 2k9'}
+        </div>
       </div>
     </div>
   );

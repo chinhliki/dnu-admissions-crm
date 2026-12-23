@@ -11,7 +11,17 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
-import { STATUS_META, SOURCES } from '../utils/labels';
+import {
+  STATUS_META,
+  SOURCES,
+  ROUND_META,
+  REGIONS,
+  PRIORITY_AREAS,
+  PERSONALITY_STYLES,
+  isAnyManager,
+  isTopManager,
+  canReviewRole,
+} from '../utils/labels';
 import { StatusDot, InterestTag, DocProgressBadge } from '../components/StatusBadge';
 
 export default function ApplicantsPage() {
@@ -21,6 +31,7 @@ export default function ApplicantsPage() {
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 });
   const [majors, setMajors] = useState([]);
+  const [majorGroups, setMajorGroups] = useState([]);
   const [consultants, setConsultants] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -29,6 +40,9 @@ export default function ApplicantsPage() {
     q: '',
     status: searchParams.get('status') || '',
     majorId: '',
+    majorGroupCode: '',
+    currentRound: '',
+    region: '',
     assignedToId: '',
     unassigned: searchParams.get('unassigned') || '',
     source: '',
@@ -62,8 +76,18 @@ export default function ApplicantsPage() {
     phone: '',
     cccd: '',
     email: '',
+    region: 'Miền Bắc',
     province: '',
     highSchool: '',
+    priorityArea: 'KV2-NT',
+    scoreTohop: '',
+    gpaGrade12: '',
+    fatherName: '',
+    fatherPhone: '',
+    motherName: '',
+    motherPhone: '',
+    personalityStyle: '',
+    hobbies: '',
     majorId: '',
     source: 'Nhập trực tiếp',
     interestLevel: 'HOT',
@@ -82,9 +106,10 @@ export default function ApplicantsPage() {
 
   const fetchMeta = useCallback(async () => {
     try {
-      const mRes = await api.get('/majors');
+      const [mRes, gRes] = await Promise.all([api.get('/majors'), api.get('/ai/major-groups')]);
       setMajors(mRes.data.data || []);
-      if (['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role)) {
+      setMajorGroups(gRes.data.data || []);
+      if (canReviewRole(user?.role)) {
         const uRes = await api.get('/users?role=CONSULTANT&activeOnly=true');
         setConsultants(uRes.data.data || []);
       }
@@ -121,6 +146,9 @@ export default function ApplicantsPage() {
     filters.q ||
       filters.status ||
       filters.majorId ||
+      filters.majorGroupCode ||
+      filters.currentRound ||
+      filters.region ||
       filters.assignedToId ||
       filters.unassigned ||
       filters.source ||
@@ -134,6 +162,9 @@ export default function ApplicantsPage() {
       q: '',
       status: '',
       majorId: '',
+      majorGroupCode: '',
+      currentRound: '',
+      region: '',
       assignedToId: '',
       unassigned: '',
       source: '',
@@ -236,9 +267,10 @@ export default function ApplicantsPage() {
     window.URL.revokeObjectURL(url);
   };
 
-  const canCreate = ['ADMIN', 'MANAGER', 'CONSULTANT'].includes(user?.role);
-  const canExport = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
-  const canSeeAll = ['ADMIN', 'MANAGER', 'REVIEWER'].includes(user?.role);
+  const canCreate = isAnyManager(user?.role) || user?.role === 'CONSULTANT';
+  const canExport = canReviewRole(user?.role);
+  const canSeeAll = canReviewRole(user?.role);
+  const canFilterGroup = isTopManager(user?.role) || user?.role === 'REVIEWER';
 
   const quickTabs = [
     { key: 'all', label: 'Tất cả' },
@@ -340,6 +372,42 @@ export default function ApplicantsPage() {
               <option key={k} value={k}>
                 {v.label}
               </option>
+            ))}
+          </select>
+
+          {canFilterGroup && (
+            <select
+              value={filters.majorGroupCode}
+              onChange={(e) => setFilters((f) => ({ ...f, majorGroupCode: e.target.value, page: 1 }))}
+              className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+            >
+              <option value="">Tất cả khối ngành</option>
+              {majorGroups.map((g) => (
+                <option key={g.code} value={g.code}>{g.name}</option>
+              ))}
+            </select>
+          )}
+
+          <select
+            value={filters.currentRound}
+            onChange={(e) => setFilters((f) => ({ ...f, currentRound: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+          >
+            <option value="">Tất cả vòng</option>
+            <option value="1">Vòng 1: Làm quen</option>
+            <option value="2">Vòng 2: 3 Phân</option>
+            <option value="3">Vòng 3: 7 Chốt</option>
+            <option value="4">Vòng 4: Nhập học</option>
+          </select>
+
+          <select
+            value={filters.region}
+            onChange={(e) => setFilters((f) => ({ ...f, region: e.target.value, page: 1 }))}
+            className="px-2.5 py-1.5 border border-slate-300 rounded-md text-[13px] bg-white text-slate-700 focus:outline-none focus:border-dnu-navy"
+          >
+            <option value="">Vùng miền</option>
+            {REGIONS.map((r) => (
+              <option key={r} value={r}>{r}</option>
             ))}
           </select>
 
@@ -494,6 +562,20 @@ export default function ApplicantsPage() {
 
                     <td className="py-2.5 px-3">
                       <StatusDot status={a.status} />
+                      <div className="mt-1 flex items-center gap-1.5">
+                        <span
+                          className={`text-[10.5px] font-medium px-1.5 py-0.5 rounded ${
+                            ROUND_META[a.currentRound || 1]?.cls || 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {ROUND_META[a.currentRound || 1]?.short || 'V1'}
+                        </span>
+                        {a.qcScore !== null && a.qcScore !== undefined && (
+                          <span className="text-[10.5px] font-mono text-slate-500">
+                            QC:{Math.round(a.qcScore)}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td className="py-2.5 px-3">
@@ -690,6 +772,77 @@ export default function ApplicantsPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Vùng miền</label>
+                  <select
+                    value={form.region}
+                    onChange={(e) => setForm({ ...form, region: e.target.value })}
+                    className="input-base"
+                  >
+                    {REGIONS.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Khu vực ưu tiên</label>
+                  <select
+                    value={form.priorityArea}
+                    onChange={(e) => setForm({ ...form, priorityArea: e.target.value })}
+                    className="input-base"
+                  >
+                    {PRIORITY_AREAS.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Điểm 3 môn tổ hợp (thang 30)</label>
+                  <input
+                    type="number"
+                    step="0.25"
+                    min="0"
+                    max="30"
+                    value={form.scoreTohop}
+                    onChange={(e) => setForm({ ...form, scoreTohop: e.target.value })}
+                    className="input-base"
+                    placeholder="VD: 22.5"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">GPA lớp 12 (thang 10)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="10"
+                    value={form.gpaGrade12}
+                    onChange={(e) => setForm({ ...form, gpaGrade12: e.target.value })}
+                    className="input-base"
+                    placeholder="VD: 8.4"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Họ tên bố &amp; SĐT</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input value={form.fatherName} onChange={(e) => setForm({ ...form, fatherName: e.target.value })} className="input-base px-2" placeholder="Họ tên bố" />
+                    <input value={form.fatherPhone} onChange={(e) => setForm({ ...form, fatherPhone: e.target.value })} className="input-base px-2" placeholder="SĐT bố" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Họ tên mẹ &amp; SĐT</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input value={form.motherName} onChange={(e) => setForm({ ...form, motherName: e.target.value })} className="input-base px-2" placeholder="Họ tên mẹ" />
+                    <input value={form.motherPhone} onChange={(e) => setForm({ ...form, motherPhone: e.target.value })} className="input-base px-2" placeholder="SĐT mẹ" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Tính cách / Phong cách</label>
+                  <select value={form.personalityStyle} onChange={(e) => setForm({ ...form, personalityStyle: e.target.value })} className="input-base">
+                    <option value="">-- Chọn phong cách --</option>
+                    {PERSONALITY_STYLES.map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Sở thích yêu thích</label>
+                  <input value={form.hobbies} onChange={(e) => setForm({ ...form, hobbies: e.target.value })} className="input-base" placeholder="Lập trình, y tế, kinh doanh..." />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-slate-700 mb-1">
