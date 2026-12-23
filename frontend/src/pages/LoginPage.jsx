@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, AlertCircle, ChevronDown } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, AlertCircle, ChevronDown, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../services/api';
 
@@ -75,9 +75,18 @@ export default function LoginPage() {
               </p>
             </div>
 
-            <div className="mt-8 pt-4 border-t border-slate-200/80 text-xs text-slate-500 space-y-1">
-              <div className="font-medium text-slate-700">Phòng Tuyển sinh – Đại học Đại Nam</div>
-              <div>Số 1 Phố Xốm, Phú Lãm, Hà Đông, Hà Nội</div>
+            <div className="mt-8 pt-4 border-t border-slate-200/80 text-xs text-slate-500 space-y-2.5">
+              <div className="space-y-1">
+                <div className="font-medium text-slate-700">Phòng Tuyển sinh – Đại học Đại Nam</div>
+                <div>Số 1 Phố Xốm, Phú Lãm, Hà Đông, Hà Nội</div>
+              </div>
+              <Link
+                to="/"
+                className="inline-flex items-center gap-1.5 text-dnu-navy hover:text-dnu-orange font-medium transition"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Về trang giới thiệu Đại học Đại Nam
+              </Link>
             </div>
           </div>
 

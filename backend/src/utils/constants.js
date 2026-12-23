@@ -20,7 +20,7 @@ const STATUS_LABELS = {
 };
 
 const INTEREST_LABELS = {
-  HOT: 'Cao (Data nóng)',
+  HOT: 'Cao',
   WARM: 'Trung bình',
   COLD: 'Thấp',
 };

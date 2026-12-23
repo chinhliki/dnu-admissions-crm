@@ -290,7 +290,7 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 panel p-5">
           <div className="flex items-center justify-between mb-3.5">
-            <h2 className="text-sm font-semibold text-slate-800">Phân bổ theo 4 Khối ngành (59 ngành)</h2>
+            <h2 className="text-sm font-semibold text-slate-800">Phân bổ theo 4 Khối ngành (56 ngành)</h2>
             <span className="text-xs text-slate-400">3 cấp QL</span>
           </div>
           <div className="space-y-3">

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Users,
@@ -11,6 +11,7 @@ import {
   KeyRound,
   Menu,
   X,
+  ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -23,7 +24,7 @@ const PAGE_TITLES = [
   { prefix: '/ai-assistant', title: 'Bot AI Tư vấn & QC NLP' },
   { prefix: '/duplicates', title: 'Rà soát trùng lặp' },
   { prefix: '/assignments', title: 'Phân công tư vấn' },
-  { prefix: '/admin', title: 'Phòng ban & 59 Ngành học' },
+  { prefix: '/admin', title: 'Phòng ban & 56 Ngành học' },
 ];
 
 function getInitials(name = '') {
@@ -89,7 +90,7 @@ export default function Layout() {
   ].filter((item) => item.roles.includes(user?.role));
 
   const systemNav = [
-    { to: '/admin', label: 'Phòng ban & 59 Ngành', icon: Settings, roles: ALL_MANAGER_ROLES },
+    { to: '/admin', label: 'Phòng ban & 56 Ngành', icon: Settings, roles: ALL_MANAGER_ROLES },
   ].filter((item) => item.roles.includes(user?.role));
 
   const roleMeta = ROLE_META[user?.role] || { label: user?.role || '' };
@@ -211,13 +212,22 @@ export default function Layout() {
         )}
       </nav>
 
-      <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70">
-        <div className="text-[11px] font-medium text-slate-600 truncate">
-          {user?.department || 'Phòng Tuyển sinh ĐH Đại Nam'}
+      <div className="px-4 py-3 border-t border-slate-200 bg-slate-50/70 space-y-2">
+        <div>
+          <div className="text-[11px] font-medium text-slate-600 truncate">
+            {user?.department || 'Phòng Tuyển sinh ĐH Đại Nam'}
+          </div>
+          <div className="text-[11px] text-slate-400 mt-0.5">
+            {user?.majorGroup?.name ? `Khối: ${user.majorGroup.name}` : 'Kỳ tuyển sinh 2k9'}
+          </div>
         </div>
-        <div className="text-[11px] text-slate-400 mt-0.5">
-          {user?.majorGroup?.name ? `Khối: ${user.majorGroup.name}` : 'Kỳ tuyển sinh 2k9'}
-        </div>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-dnu-navy hover:text-dnu-orange transition"
+        >
+          <ExternalLink className="w-3 h-3" />
+          Trang giới thiệu ĐH Đại Nam
+        </Link>
       </div>
     </div>
   );

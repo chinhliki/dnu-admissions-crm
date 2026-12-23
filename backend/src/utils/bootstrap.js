@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const prisma = require('../config/prisma');
-const { MAJOR_GROUPS, MAJORS_59 } = require('../data/majors59');
+const { MAJOR_GROUPS, MAJORS_56, REMOVED_LEGACY_MAJOR_MAP } = require('../data/majors59');
 
 const DEFAULT_ROUNDS = [
   {
@@ -42,7 +42,7 @@ const DEFAULT_ROUNDS = [
 ];
 
 /**
- * Tự động đồng bộ cấu trúc phòng ban 3 cấp khối ngành, 59 ngành học và cấu hình 4 vòng CRM
+ * Tự động đồng bộ cấu trúc phòng ban 3 cấp khối ngành, 56 ngành học và cấu hình 4 vòng CRM
  * một cách an toàn (idempotent - không xóa dữ liệu thí sinh đang có).
  */
 async function bootstrapSystemData() {
@@ -62,8 +62,8 @@ async function bootstrapSystemData() {
       groupMap[g.code] = saved;
     }
 
-    // 2. Upsert đủ 59 ngành học kèm tổ hợp, điểm sàn Bộ GD&ĐT, điểm ĐH Đại Nam & học bổng
-    for (const m of MAJORS_59) {
+    // 2. Upsert đủ 56 ngành học kèm tổ hợp, điểm sàn Bộ GD&ĐT, điểm ĐH Đại Nam & học bổng
+    for (const m of MAJORS_56) {
       const groupId = groupMap[m.groupCode]?.id || null;
       await prisma.major.upsert({
         where: { code: m.code },
@@ -95,6 +95,21 @@ async function bootstrapSystemData() {
           personalityTags: m.personalityTags,
         },
       });
+    }
+
+    // 2b. Dọn 3 mã chuyên ngành tách lẻ cũ về đúng 56 ngành ĐH Đại Nam (không làm mất hồ sơ thí sinh)
+    for (const [oldCode, targetCode] of Object.entries(REMOVED_LEGACY_MAJOR_MAP)) {
+      const oldMajor = await prisma.major.findUnique({ where: { code: oldCode } });
+      if (oldMajor) {
+        const targetMajor = await prisma.major.findUnique({ where: { code: targetCode } });
+        if (targetMajor) {
+          await prisma.applicant.updateMany({
+            where: { majorId: oldMajor.id },
+            data: { majorId: targetMajor.id },
+          });
+        }
+        await prisma.major.delete({ where: { id: oldMajor.id } }).catch(() => {});
+      }
     }
 
     // 3. Khởi tạo cấu hình 4 vòng CRM nếu chưa có (giữ nguyên giá trị ngưỡng quản lý đã tự chỉnh)
@@ -226,7 +241,7 @@ async function bootstrapSystemData() {
       });
     }
 
-    console.log(`[Bootstrap] Đã đồng bộ ${MAJOR_GROUPS.length} khối ngành, ${MAJORS_59.length} ngành, 4 vòng CRM & cơ cấu 3 cấp QL.`);
+    console.log(`[Bootstrap] Đã đồng bộ ${MAJOR_GROUPS.length} khối ngành, ${MAJORS_56.length} ngành, 4 vòng CRM & cơ cấu 3 cấp QL.`);
   } catch (err) {
     console.error('[Bootstrap] Lỗi đồng bộ danh mục khởi tạo:', err.message);
   }

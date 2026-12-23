@@ -52,7 +52,7 @@ export const STATUS_META = {
 };
 
 export const INTEREST_META = {
-  HOT: { label: 'Cao (Nóng)', cls: 'text-rose-700 bg-rose-50' },
+  HOT: { label: 'Cao', cls: 'text-rose-700 bg-rose-50' },
   WARM: { label: 'Trung bình', cls: 'text-amber-700 bg-amber-50' },
   COLD: { label: 'Thấp', cls: 'text-slate-600 bg-slate-100' },
 };
@@ -80,6 +80,7 @@ export const ACTION_META = {
 };
 
 export const SOURCES = [
+  'Landing Page ĐH Đại Nam',
   'Cổng trực tuyến',
   'Facebook Ads',
   'TikTok Ads',

@@ -12,7 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const ExcelJS = require('../backend/node_modules/exceljs');
-const { MAJOR_GROUPS, MAJORS_59 } = require('../backend/src/data/majors59');
+const { MAJOR_GROUPS, MAJORS_56 } = require('../backend/src/data/majors59');
 
 // Deterministic PRNG (Mulberry32) để tái lập kết quả thực nghiệm Chương 4
 function createRng(seed = 20092026) {
@@ -220,7 +220,7 @@ function csvEscape(v) {
 
 async function generate() {
   const TOTAL = 10000;
-  console.log(`Đang sinh bộ dữ liệu chuẩn ${TOTAL.toLocaleString()} thí sinh 2k9 (${MAJORS_59.length} ngành, ${MAJOR_GROUPS.length} khối ngành)...`);
+  console.log(`Đang sinh bộ dữ liệu chuẩn ${TOTAL.toLocaleString()} thí sinh 2k9 (${MAJORS_56.length} ngành, ${MAJOR_GROUPS.length} khối ngành)...`);
 
   const groupMap = new Map(MAJOR_GROUPS.map((g) => [g.code, g]));
 
@@ -279,7 +279,7 @@ async function generate() {
   const stats = {
     totalRecords: TOTAL,
     birthYear: 2009,
-    totalMajors: MAJORS_59.length,
+    totalMajors: MAJORS_56.length,
     totalMajorGroups: MAJOR_GROUPS.length,
     byRegion: {},
     byMajorGroup: {},
@@ -334,8 +334,8 @@ async function generate() {
     const motherPhone = genPhone();
     const motherJob = pick(PARENT_JOBS_MOTHER);
 
-    // Ngành học (trong 59 ngành ĐH Đại Nam) & tổ hợp
-    const major = pick(MAJORS_59);
+    // Ngành học (trong 56 ngành ĐH Đại Nam) & tổ hợp
+    const major = pick(MAJORS_56);
     const group = groupMap.get(major.groupCode);
     const combs = major.combinations.split(',').map((s) => s.trim());
     const examCombination = pick(combs);

@@ -6,7 +6,7 @@ const { ALL_MANAGERS } = require('../utils/rbac');
 const router = express.Router();
 router.use(authenticate);
 
-// GET /api/majors - Danh mục 59 ngành học kèm Khối ngành, tổ hợp, điểm Bộ GD&ĐT/ĐH Đại Nam & học bổng
+// GET /api/majors - Danh mục 56 ngành học kèm Khối ngành, tổ hợp, điểm Bộ GD&ĐT/ĐH Đại Nam & học bổng
 router.get('/', async (req, res, next) => {
   try {
     const { groupCode, q } = req.query;

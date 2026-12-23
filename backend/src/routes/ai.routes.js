@@ -93,7 +93,7 @@ router.post('/qc-analyze', async (req, res, next) => {
   }
 });
 
-// POST /api/ai/bot-advise - Bot AI Agent tư vấn 59 ngành, đối chiếu điểm Bộ GD&ĐT & ĐH Đại Nam, học bổng theo vòng
+// POST /api/ai/bot-advise - Bot AI Agent tư vấn 56 ngành, đối chiếu điểm Bộ GD&ĐT & ĐH Đại Nam, học bổng theo vòng
 router.post('/bot-advise', async (req, res, next) => {
   try {
     const {

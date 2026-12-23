@@ -1,5 +1,5 @@
 /**
- * Danh mục 04 Khối ngành (chia 2 Liên khối Cấp 2) và 59 Ngành / Chuyên ngành tuyển sinh ĐH Đại Nam
+ * Danh mục 04 Khối ngành (chia 2 Liên khối Cấp 2) và 56 Ngành / Chuyên ngành tuyển sinh ĐH Đại Nam
  * kèm tổ hợp xét tuyển, ngưỡng đảm bảo chất lượng Bộ GD&ĐT, điểm chuẩn dự kiến ĐH Đại Nam,
  * chính sách học bổng và thẻ tính cách/sở thích phục vụ AI tư vấn chọn ngành.
  */
@@ -31,14 +31,12 @@ const MAJOR_GROUPS = [
   },
 ];
 
-// 59 ngành / chuyên ngành tuyển sinh chi tiết theo 4 khối ngành
-const MAJORS_59 = [
-  // ======================== 1. KHỐI SỨC KHỎE (10 ngành/chuyên ngành) ========================
+// 56 ngành / chuyên ngành tuyển sinh chính quy tại Trường Đại học Đại Nam (chia 4 khối ngành)
+const MAJORS_56 = [
+  // ======================== 1. KHỐI SỨC KHỎE (8 ngành) ========================
   { code: '7720101', name: 'Y khoa', faculty: 'Khoa Y', groupCode: 'KHOI_SUCKHOE', quota: 450, combinations: 'B00, A00, D07, B08', minScoreMoet: 22.5, minScoreDnu: 22.5, minHocBaDnu: 24.0, tuitionPerTerm: 32.0, scholarshipPolicy: 'Học bổng Tài năng 100% (>=27đ), Khuyến khích 50% (>=25.5đ), Y tế 15%', personalityTags: 'tận tâm, chăm sóc, y bác sĩ, bệnh viện, sinh học, kiên nhẫn, cứu người' },
   { code: '7720501', name: 'Răng - Hàm - Mặt', faculty: 'Khoa Răng Hàm Mặt', groupCode: 'KHOI_SUCKHOE', quota: 120, combinations: 'B00, A00, D07, B08', minScoreMoet: 22.5, minScoreDnu: 22.5, minHocBaDnu: 24.0, tuitionPerTerm: 34.0, scholarshipPolicy: 'Học bổng Tài năng 100% (>=27đ), Khuyến khích 50% (>=25.5đ), Y tế 15%', personalityTags: 'tỉ mỉ, khéo tay, nha khoa, thẩm mỹ, chăm sóc, y tế' },
-  { code: '7720201', name: 'Dược học', faculty: 'Khoa Dược', groupCode: 'KHOI_SUCKHOE', quota: 320, combinations: 'A00, B00, D07, C02', minScoreMoet: 21.0, minScoreDnu: 21.0, minHocBaDnu: 24.0, tuitionPerTerm: 16.5, scholarshipPolicy: 'Học bổng Tài năng 100% (>=26đ), Khuyến khích 50% (>=24đ), Y tế 15%', personalityTags: 'hóa học, dược phẩm, nghiên cứu, cẩn thận, nhà thuốc, sức khỏe' },
-  { code: '7720201-DK', name: 'Dược học – Chuyên ngành Dược lâm sàng', faculty: 'Khoa Dược', groupCode: 'KHOI_SUCKHOE', quota: 100, combinations: 'A00, B00, D07, C02', minScoreMoet: 21.0, minScoreDnu: 21.0, minHocBaDnu: 24.0, tuitionPerTerm: 16.5, scholarshipPolicy: 'Học bổng Tài năng 100%, Khuyến khích 50%, Y tế 15%', personalityTags: 'dược lâm sàng, bệnh viện, thuốc, hóa sinh, tư vấn y tế' },
-  { code: '7720201-KD', name: 'Dược học – Chuyên ngành Kinh doanh Dược', faculty: 'Khoa Dược', groupCode: 'KHOI_SUCKHOE', quota: 100, combinations: 'A00, B00, D07, D01', minScoreMoet: 21.0, minScoreDnu: 21.0, minHocBaDnu: 24.0, tuitionPerTerm: 16.5, scholarshipPolicy: 'Học bổng Tài năng 100%, Khuyến khích 50%, Tân sinh viên 10%', personalityTags: 'kinh doanh dược, trình dược viên, giao tiếp, thuốc, kinh tế y tế' },
+  { code: '7720201', name: 'Dược học', faculty: 'Khoa Dược', groupCode: 'KHOI_SUCKHOE', quota: 380, combinations: 'A00, B00, D07, C02', minScoreMoet: 21.0, minScoreDnu: 21.0, minHocBaDnu: 24.0, tuitionPerTerm: 16.5, scholarshipPolicy: 'Học bổng Tài năng 100% (>=26đ), Khuyến khích 50% (>=24đ), Y tế 15%', personalityTags: 'hóa học, dược phẩm, nghiên cứu, cẩn thận, nhà thuốc, sức khỏe, dược lâm sàng' },
   { code: '7720301', name: 'Điều dưỡng', faculty: 'Khoa Điều dưỡng', groupCode: 'KHOI_SUCKHOE', quota: 260, combinations: 'B00, D07, D08, A00', minScoreMoet: 19.0, minScoreDnu: 19.0, minHocBaDnu: 19.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50% (>=23đ), Học bổng Y tế 20%, Hỗ trợ thực tập Nhật/Đức', personalityTags: 'chăm sóc, tận tâm, bệnh viện, điều dưỡng, xuất khẩu lao động nhật đức' },
   { code: '7720601', name: 'Kỹ thuật xét nghiệm y học', faculty: 'Khoa Kỹ thuật Y học', groupCode: 'KHOI_SUCKHOE', quota: 150, combinations: 'B00, A00, D07, B08', minScoreMoet: 19.0, minScoreDnu: 19.0, minHocBaDnu: 19.5, tuitionPerTerm: 14.5, scholarshipPolicy: 'Học bổng Khuyến khích 50% (>=23đ), Y tế 15%', personalityTags: 'phòng thí nghiệm, xét nghiệm, phân tích, sinh học, chính xác' },
   { code: '7720603', name: 'Kỹ thuật phục hồi chức năng', faculty: 'Khoa Kỹ thuật Y học', groupCode: 'KHOI_SUCKHOE', quota: 140, combinations: 'B00, A00, D07, D08', minScoreMoet: 19.0, minScoreDnu: 19.0, minHocBaDnu: 19.5, tuitionPerTerm: 14.5, scholarshipPolicy: 'Học bổng Khuyến khích 50% (>=23đ), Y tế 15%', personalityTags: 'vật lý trị liệu, thể thao, chăm sóc sức khỏe, phục hồi' },
@@ -84,9 +82,8 @@ const MAJORS_59 = [
   { code: '7810103', name: 'Quản trị dịch vụ du lịch và lữ hành', faculty: 'Khoa Du lịch', groupCode: 'KHOI_KINHTE', quota: 240, combinations: 'C00, D01, D14, D15', minScoreMoet: 15.0, minScoreDnu: 16.5, minHocBaDnu: 18.0, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50% (>=22đ), Thực hành khách sạn 5 sao', personalityTags: 'du lịch, đi đây đi đó, hướng dẫn viên, lữ hành, hướng ngoại, trải nghiệm' },
   { code: '7810201', name: 'Quản trị khách sạn', faculty: 'Khoa Du lịch', groupCode: 'KHOI_KINHTE', quota: 180, combinations: 'C00, D01, A01, D15', minScoreMoet: 15.0, minScoreDnu: 16.5, minHocBaDnu: 18.0, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50% (>=22đ), Học bổng Thực tập hưởng lương', personalityTags: 'khách sạn, resort, nhà hàng, phục vụ chuyên nghiệp, ngoại ngữ, hướng ngoại' },
 
-  // ======================== 4. KHỐI NGÔN NGỮ – LUẬT – XÃ HỘI (14 ngành/chuyên ngành) ========================
-  { code: '7220201', name: 'Ngôn ngữ Anh', faculty: 'Khoa Ngôn ngữ và Văn hóa Anh', groupCode: 'KHOI_XAHOI', quota: 300, combinations: 'D01, D14, D15, A01', minScoreMoet: 15.0, minScoreDnu: 17.5, minHocBaDnu: 18.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Tài năng 100% (IELTS>=7.0 hoặc >=26đ), Khuyến khích 50%', personalityTags: 'tiếng anh, ngoại ngữ, biên phiên dịch, giảng dạy, giao tiếp quốc tế' },
-  { code: '7220201-TM', name: 'Ngôn ngữ Anh – Chuyên ngành Tiếng Anh Thương mại', faculty: 'Khoa Ngôn ngữ và Văn hóa Anh', groupCode: 'KHOI_XAHOI', quota: 120, combinations: 'D01, A01, D14, D15', minScoreMoet: 15.0, minScoreDnu: 17.5, minHocBaDnu: 18.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50%, Tân sinh viên 10%', personalityTags: 'tiếng anh thương mại, doanh nghiệp nước ngoài, giao tiếp, thư ký' },
+  // ======================== 4. KHỐI NGÔN NGỮ – LUẬT – XÃ HỘI (13 ngành/chuyên ngành) ========================
+  { code: '7220201', name: 'Ngôn ngữ Anh', faculty: 'Khoa Ngôn ngữ và Văn hóa Anh', groupCode: 'KHOI_XAHOI', quota: 360, combinations: 'D01, D14, D15, A01', minScoreMoet: 15.0, minScoreDnu: 17.5, minHocBaDnu: 18.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Tài năng 100% (IELTS>=7.0 hoặc >=26đ), Khuyến khích 50%', personalityTags: 'tiếng anh, ngoại ngữ, biên phiên dịch, giảng dạy, giao tiếp quốc tế, tiếng anh thương mại' },
   { code: '7220204', name: 'Ngôn ngữ Trung Quốc', faculty: 'Khoa Ngôn ngữ và Văn hóa Trung Quốc', groupCode: 'KHOI_XAHOI', quota: 320, combinations: 'D01, D04, C00, D15', minScoreMoet: 15.0, minScoreDnu: 18.0, minHocBaDnu: 19.0, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Tài năng 100% (HSK5 hoặc >=26đ), Học bổng trao đổi Đài Loan/TQ', personalityTags: 'tiếng trung, trung quốc, đài loan, phiên dịch, thương mại, năng động' },
   { code: '7220209', name: 'Ngôn ngữ Nhật', faculty: 'Khoa Ngôn ngữ và Văn hóa Nhật Bản', groupCode: 'KHOI_XAHOI', quota: 200, combinations: 'D01, D06, C00, D15', minScoreMoet: 15.0, minScoreDnu: 17.0, minHocBaDnu: 18.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50%, Chương trình thực tập hưởng lương tại Nhật', personalityTags: 'tiếng nhật, nhật bản, anime, kỹ sư cầu nối, kỷ luật, văn hóa nhật' },
   { code: '7220210', name: 'Ngôn ngữ Hàn Quốc', faculty: 'Khoa Ngôn ngữ và Văn hóa Hàn Quốc', groupCode: 'KHOI_XAHOI', quota: 260, combinations: 'D01, C00, D14, D15', minScoreMoet: 15.0, minScoreDnu: 17.5, minHocBaDnu: 18.5, tuitionPerTerm: 13.5, scholarshipPolicy: 'Học bổng Khuyến khích 50%, Trao đổi sinh viên Hàn Quốc', personalityTags: 'tiếng hàn, hàn quốc, kpop, samsung, biên phiên dịch, văn hóa hàn' },
@@ -101,7 +98,15 @@ const MAJORS_59 = [
   { code: '7140201', name: 'Quản lý giáo dục & Công nghệ đào tạo', faculty: 'Khoa Khoa học Xã hội', groupCode: 'KHOI_XAHOI', quota: 120, combinations: 'C00, D01, A01, D14', minScoreMoet: 15.0, minScoreDnu: 16.5, minHocBaDnu: 18.0, tuitionPerTerm: 13.0, scholarshipPolicy: 'Học bổng Giáo dục 20%, Khuyến khích 50%', personalityTags: 'giáo dục, đào tạo, giảng dạy, sư phạm, truyền đạt, tổ chức' },
 ];
 
+const REMOVED_LEGACY_MAJOR_MAP = {
+  '7720201-DK': '7720201',
+  '7720201-KD': '7720201',
+  '7220201-TM': '7220201',
+};
+
 module.exports = {
   MAJOR_GROUPS,
-  MAJORS_59,
+  MAJORS_56,
+  MAJORS_59: MAJORS_56, // Alias tương thích ngược
+  REMOVED_LEGACY_MAJOR_MAP,
 };

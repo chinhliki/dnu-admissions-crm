@@ -524,7 +524,7 @@ router.get('/excel/export', authorize(REVIEW_ROLES), async (req, res, next) => {
   }
 });
 
-// GET /api/applicants/excel/monthly-report - Báo cáo tổng hợp cuối tháng nhiều sheet (Vòng & Ngưỡng, 59 ngành, TVT & QC AI)
+// GET /api/applicants/excel/monthly-report - Báo cáo tổng hợp cuối tháng nhiều sheet (Vòng & Ngưỡng, 56 ngành, TVT & QC AI)
 router.get('/excel/monthly-report', authorize(REVIEW_ROLES), async (req, res, next) => {
   try {
     const { month } = req.query;
@@ -598,7 +598,7 @@ router.get('/excel/monthly-report', authorize(REVIEW_ROLES), async (req, res, ne
       });
     });
 
-    // Sheet 2: 59 Ngành theo Khối ngành
+    // Sheet 2: 56 Ngành theo Khối ngành
     const ws2 = wb.addWorksheet('2_Khoi_Nganh_59_Nganh');
     ws2.columns = [
       { header: 'Khối ngành', key: 'group', width: 28 },

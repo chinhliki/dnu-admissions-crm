@@ -12,7 +12,7 @@ function isAnyManager(role) {
 
 /**
  * Xây dựng điều kiện lọc phạm vi dữ liệu hồ sơ theo phân cấp 3 tầng khối ngành:
- * - IT (ADMIN), QL Cấp 3 (MANAGER_L3 / MANAGER), QC (REVIEWER): Toàn trường (59 ngành)
+ * - IT (ADMIN), QL Cấp 3 (MANAGER_L3 / MANAGER), QC (REVIEWER): Toàn trường (56 ngành)
  * - QL Cấp 2 (MANAGER_L2): Thuộc các khối ngành trong managedGroupCodes (liên khối)
  * - QL Cấp 1 (MANAGER_L1): Thuộc đúng 01 khối ngành được giao (majorGroupId / managedGroupCodes)
  * - TVT (CONSULTANT): Chỉ hồ sơ được phân công trực tiếp cho mình

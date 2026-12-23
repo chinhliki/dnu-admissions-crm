@@ -162,7 +162,7 @@ export default function AiAssistantPage() {
         <div>
           <h1 className="text-lg font-semibold text-slate-900">Bot AI Agent Tư vấn &amp; Kiểm soát QC NLP</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Đối chiếu 59 ngành ĐH Đại Nam theo Quy chế Bộ GD&amp;ĐT, học bổng, chấm điểm QC hội thoại/voice bằng TF-IDF NLP và cấu hình ngưỡng từng vòng.
+            Đối chiếu 56 ngành ĐH Đại Nam theo Quy chế Bộ GD&amp;ĐT, học bổng, chấm điểm QC hội thoại/voice bằng TF-IDF NLP và cấu hình ngưỡng từng vòng.
           </p>
         </div>
         {datasetInfo && (
@@ -176,7 +176,7 @@ export default function AiAssistantPage() {
       {/* Tabs */}
       <div className="flex border-b border-slate-200 overflow-x-auto">
         {[
-          { key: 'bot', label: 'Bot AI Tư vấn 59 ngành & Điểm Bộ GD&ĐT' },
+          { key: 'bot', label: 'Bot AI Tư vấn 56 ngành & Điểm Bộ GD&ĐT' },
           { key: 'qc', label: 'AI QC Hội thoại / Voice (TF-IDF NLP)' },
           { key: 'rounds', label: 'Cấu hình Vòng CRM & Ngưỡng tự chọn' },
         ].map((t) => (
@@ -328,14 +328,14 @@ export default function AiAssistantPage() {
 
             <button type="submit" disabled={botLoading} className="btn-primary w-full">
               <Send className="w-4 h-4" />
-              {botLoading ? 'Bot AI đang phân tích 59 ngành...' : 'Phân tích & Gợi ý tư vấn'}
+              {botLoading ? 'Bot AI đang phân tích 56 ngành...' : 'Phân tích & Gợi ý tư vấn'}
             </button>
           </form>
 
           <div className="lg:col-span-7 space-y-4">
             {!botResult ? (
               <div className="panel p-10 text-center text-sm text-slate-400">
-                Chọn 1 tình huống mẫu hoặc nhập điểm, tính cách và câu hỏi bên trái để Bot AI Agent tư vấn trên toàn bộ 59 ngành ĐH Đại Nam.
+                Chọn 1 tình huống mẫu hoặc nhập điểm, tính cách và câu hỏi bên trái để Bot AI Agent tư vấn trên toàn bộ 56 ngành ĐH Đại Nam.
               </div>
             ) : (
               <>
@@ -356,7 +356,7 @@ export default function AiAssistantPage() {
                 <div className="panel overflow-hidden">
                   <div className="px-4 py-3 bg-[#f9fafb] border-b border-slate-200 flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-slate-800">
-                      Top 5 ngành phù hợp nhất (trong 59 ngành ĐH Đại Nam)
+                      Top 5 ngành phù hợp nhất (trong 56 ngành ĐH Đại Nam)
                     </h3>
                     <span className="text-xs text-slate-400">Đối chiếu TT 08/2022/TT-BGDĐT</span>
                   </div>

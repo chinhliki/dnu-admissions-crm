@@ -10,6 +10,7 @@ const majorsRoutes = require('./routes/majors.routes');
 const applicantsRoutes = require('./routes/applicants.routes');
 const statsRoutes = require('./routes/stats.routes');
 const aiRoutes = require('./routes/ai.routes');
+const publicRoutes = require('./routes/public.routes');
 
 const app = express();
 
@@ -54,6 +55,7 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
+app.use('/api/public', publicRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api/majors', majorsRoutes);

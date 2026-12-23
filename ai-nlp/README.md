@@ -3,7 +3,7 @@
 Thư mục này chứa bộ mã nguồn thực nghiệm học máy / xử lý ngôn ngữ tự nhiên tiếng Việt trên tập dữ liệu **10.000 thí sinh 2k9** (`../dataset/dataset_2k9_10000.csv`) cho bài toán **QC chất lượng tư vấn tuyển sinh** và **dự đoán chốt nộp hồ sơ**.
 
 ## Kiến trúc kết hợp (Hybrid)
-- **Trên bản Web Online (Render Free 512MB RAM):** Chạy trực tiếp engine **TF-IDF (Unigram + Bigram) + Cosine Similarity** (`backend/src/services/aiNlp.service.js`) phản hồi tức thời (<10ms), phân tích tin nhắn / bản ghi voice transcript, chấm điểm QC và gợi ý ngành trong 59 ngành ĐH Đại Nam.
+- **Trên bản Web Online (Render Free 512MB RAM):** Chạy trực tiếp engine **TF-IDF (Unigram + Bigram) + Cosine Similarity** (`backend/src/services/aiNlp.service.js`) phản hồi tức thời (<10ms), phân tích tin nhắn / bản ghi voice transcript, chấm điểm QC và gợi ý ngành trong 56 ngành ĐH Đại Nam.
 - **Trên môi trường thực nghiệm Python / Google Colab GPU:** Fine-tune và so sánh đối chứng 4 mô hình:
   1. `TF-IDF + LogisticRegression`
   2. `TF-IDF + LinearSVC`

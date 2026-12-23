@@ -178,7 +178,7 @@ export default function AdminPage() {
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-slate-900">Cơ cấu Phòng ban (3 cấp) &amp; 59 Ngành học</h1>
+          <h1 className="text-lg font-semibold text-slate-900">Cơ cấu Phòng ban (3 cấp) &amp; 56 Ngành học</h1>
           <p className="text-xs text-slate-500 mt-0.5">
             Phân cấp IT – QL Cấp 3 (Chung) – QL Cấp 2 (Liên khối) – QL Cấp 1 (Khối ngành) – TVT – QC &amp; danh mục tổ hợp, ngưỡng Bộ GD&amp;ĐT, học bổng.
           </p>
